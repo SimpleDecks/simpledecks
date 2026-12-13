@@ -14,7 +14,8 @@ export interface ServerConfig {
   readonly assetsDir: string;
   readonly referenceDirsPath: string;
   readonly workspaceDir: string;
-  readonly workspaceStateDbPath: string;
+  readonly workspaceConfigPath: string;
+  readonly workspaceStateDbPath: string | null;
   readonly databaseAuthUrl: string | null;
   readonly databaseLibraryUrl: string | null;
   readonly sessionSecret: string | null;
@@ -100,9 +101,11 @@ export function parseServerConfig(
   const workspaceDir =
     nonEmpty(env['SIMPLEDECKS_WORKSPACE_DIR']) ??
     (isMemoryTestMode ? ':memory:' : '.local-data/workspace');
-  const workspaceStateDbPath =
-    nonEmpty(env['SIMPLEDECKS_STATE_DB_PATH']) ??
-    (isMemoryTestMode ? ':memory:' : '.local-data/workspace-state.sqlite');
+  const workspaceConfigPath =
+    nonEmpty(env['SIMPLEDECKS_WORKSPACE_CONFIG_PATH']) ??
+    (isMemoryTestMode ? ':memory:' : '.local-data/workspace-config.json');
+  const explicitStateDbPath = nonEmpty(env['SIMPLEDECKS_STATE_DB_PATH']);
+  const workspaceStateDbPath = explicitStateDbPath ?? (isMemoryTestMode ? ':memory:' : null);
 
   const databaseAuthUrl = nonEmpty(env['DATABASE_AUTH_URL']);
   const databaseLibraryUrl = nonEmpty(env['DATABASE_LIBRARY_URL']);
@@ -154,6 +157,7 @@ export function parseServerConfig(
     assetsDir,
     referenceDirsPath,
     workspaceDir,
+    workspaceConfigPath,
     workspaceStateDbPath,
     databaseAuthUrl,
     databaseLibraryUrl,

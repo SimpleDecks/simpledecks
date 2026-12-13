@@ -12,9 +12,11 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  statSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { BUILTIN_LAYOUT_SOURCES } from '../../../src/domain/index.js';
@@ -25,9 +27,103 @@ import type {
 } from '../../../src/storage/workspace-ops.js';
 
 export const LAYOUT_LIBRARY_FOLDER_ID = 'layouts-simpledeck';
+export const WORKSPACE_STATE_SUBDIR = '.simpledecks';
+export const WORKSPACE_STATE_FILENAME = 'state.sqlite';
 export const MAX_WORKSPACE_PAYLOAD_BYTES = 8 * 1024 * 1024; // 8 MB
 const SHARED_LAYOUTS_DIR = '_layouts';
 const SAFE_SEGMENT_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._ -]{0,119}$/;
+
+const BLOCKED_SYSTEM_ROOTS = [
+  '/etc',
+  '/usr',
+  '/bin',
+  '/sbin',
+  '/lib',
+  '/lib64',
+  '/proc',
+  '/sys',
+  '/dev',
+  '/boot',
+  '/root',
+  '/run',
+];
+
+const BLOCKED_HOME_SUBDIRS = ['.ssh', '.gnupg', '.aws', '.kube', '.config/gh'];
+
+export function expandUserPath(rawPath: string): string {
+  const trimmed = rawPath.trim();
+  if (trimmed === '~') {
+    return homedir();
+  }
+  if (trimmed.startsWith('~/') || trimmed.startsWith('~\\')) {
+    return join(homedir(), trimmed.slice(2));
+  }
+  return trimmed;
+}
+
+export function validateWorkspaceDirectoryPath(rawPath: string): string {
+  if (typeof rawPath !== 'string' || rawPath.trim().length === 0) {
+    throw new WorkspaceValidationError('Informe o caminho da pasta de trabalho.');
+  }
+  if (rawPath.includes('\0')) {
+    throw new WorkspaceValidationError('Caminho inválido (caractere nulo detectado).');
+  }
+  const expanded = expandUserPath(rawPath);
+  const resolved = resolve(expanded);
+  const home = resolve(homedir());
+
+  if (resolved === sep || resolved === '/') {
+    throw new WorkspaceValidationError('A raiz do sistema ("/") não pode ser usada como pasta de trabalho.');
+  }
+  if (resolved === home) {
+    throw new WorkspaceValidationError(
+      'Escolha uma subpasta dedicada (ex.: ~/SimpleDecks) em vez da pasta pessoal inteira.',
+    );
+  }
+  for (const sysRoot of BLOCKED_SYSTEM_ROOTS) {
+    if (resolved === sysRoot || resolved.startsWith(`${sysRoot}${sep}`)) {
+      throw new WorkspaceValidationError(
+        `Diretório de sistema bloqueado como pasta de trabalho: "${sysRoot}".`,
+      );
+    }
+  }
+  for (const sensitive of BLOCKED_HOME_SUBDIRS) {
+    const blockedAbs = resolve(join(home, sensitive));
+    if (resolved === blockedAbs || resolved.startsWith(`${blockedAbs}${sep}`)) {
+      throw new WorkspaceValidationError(
+        `Pasta sensível bloqueada como pasta de trabalho: "~/${sensitive}".`,
+      );
+    }
+  }
+
+  if (existsSync(resolved)) {
+    const stat = statSync(resolved);
+    if (!stat.isDirectory()) {
+      throw new WorkspaceValidationError('O caminho informado existe, mas não é uma pasta.');
+    }
+    const realResolved = realpathSync(resolved);
+    if (realResolved === sep || realResolved === '/' || realResolved === home) {
+      throw new WorkspaceValidationError('O caminho informado aponta para uma raiz bloqueada.');
+    }
+    for (const sysRoot of BLOCKED_SYSTEM_ROOTS) {
+      if (realResolved === sysRoot || realResolved.startsWith(`${sysRoot}${sep}`)) {
+        throw new WorkspaceValidationError(
+          `O caminho informado aponta para diretório de sistema bloqueado: "${sysRoot}".`,
+        );
+      }
+    }
+    for (const sensitive of BLOCKED_HOME_SUBDIRS) {
+      const blockedAbs = resolve(join(home, sensitive));
+      if (realResolved === blockedAbs || realResolved.startsWith(`${blockedAbs}${sep}`)) {
+        throw new WorkspaceValidationError(
+          `O caminho informado aponta para pasta sensível bloqueada: "~/${sensitive}".`,
+        );
+      }
+    }
+  }
+
+  return resolved;
+}
 
 export class WorkspaceValidationError extends Error {
   constructor(message: string) {
@@ -281,7 +377,7 @@ function makeFolderId(prefix: 'proj' | 'layout-proj', folderName: string): strin
 
 export interface LocalWorkspaceStoreOptions {
   readonly workspaceDir: string;
-  readonly stateDbPath: string;
+  readonly stateDbPath?: string | null;
 }
 
 /**
@@ -289,24 +385,32 @@ export interface LocalWorkspaceStoreOptions {
  * - Apresentações (.mdx) e layouts customizados (.mdl) vivem como arquivos reais
  *   em `workspaceDir` (compatíveis com Git, Syncthing, editores e agentes de IA).
  * - Metadados das pastas, seleção ativa, preferências, Lixeira e índice de arquivos
- *   gerenciados vivem em SQLite nativo (`node:sqlite`, WAL, 0600).
+ *   gerenciados vivem em SQLite nativo (`<workspaceDir>/.simpledecks/state.sqlite`,
+ *   estilo `.obsidian/`, WAL, 0600).
  */
 export class LocalWorkspaceStore {
   private readonly workspaceDir: string;
   private readonly realWorkspaceRoot: string;
+  private readonly stateDbPath: string;
   private readonly db: DatabaseSync;
   private closed = false;
 
   constructor(options: LocalWorkspaceStoreOptions) {
-    this.workspaceDir = resolve(options.workspaceDir);
+    this.workspaceDir = resolve(expandUserPath(options.workspaceDir));
     mkdirSync(this.workspaceDir, { recursive: true, mode: 0o700 });
     this.realWorkspaceRoot = realpathSync(this.workspaceDir);
 
-    if (options.stateDbPath !== ':memory:') {
-      ensurePrivateDbFile(resolve(options.stateDbPath));
+    const resolvedStateDbPath =
+      options.stateDbPath && options.stateDbPath.trim().length > 0
+        ? options.stateDbPath.trim()
+        : join(this.realWorkspaceRoot, WORKSPACE_STATE_SUBDIR, WORKSPACE_STATE_FILENAME);
+    this.stateDbPath = resolvedStateDbPath;
+
+    if (resolvedStateDbPath !== ':memory:') {
+      ensurePrivateDbFile(resolve(resolvedStateDbPath));
     }
-    this.db = new DatabaseSync(options.stateDbPath);
-    if (options.stateDbPath !== ':memory:') {
+    this.db = new DatabaseSync(resolvedStateDbPath);
+    if (resolvedStateDbPath !== ':memory:') {
       this.db.exec('PRAGMA journal_mode = WAL;');
     }
     this.db.exec('PRAGMA busy_timeout = 5000;');
@@ -316,6 +420,10 @@ export class LocalWorkspaceStore {
 
   public getWorkspaceDir(): string {
     return this.workspaceDir;
+  }
+
+  public getStateDbPath(): string {
+    return this.stateDbPath;
   }
 
   public close(): void {
@@ -855,5 +963,185 @@ export class LocalWorkspaceStore {
         trashCount: trash.length,
       },
     };
+  }
+}
+
+export interface SwitchWorkspaceResult {
+  readonly workspaceDir: string;
+  readonly copiedFiles: number;
+  readonly loaded: LoadedWorkspaceResult;
+}
+
+export interface LocalWorkspaceManagerOptions {
+  readonly defaultWorkspaceDir: string;
+  readonly configFilePath?: string | null;
+  readonly explicitStateDbPath?: string | null;
+}
+
+function readSavedWorkspaceDir(configFilePath: string): string | null {
+  if (configFilePath === ':memory:' || !existsSync(configFilePath)) {
+    return null;
+  }
+  try {
+    const raw = readFileSync(configFilePath, 'utf8');
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (typeof parsed['workspaceDir'] === 'string' && parsed['workspaceDir'].trim().length > 0) {
+      return validateWorkspaceDirectoryPath(parsed['workspaceDir']);
+    }
+  } catch {
+    // Config corrompida ou bloqueada -> ignora e usa default
+  }
+  return null;
+}
+
+function writeSavedWorkspaceDir(configFilePath: string, workspaceDir: string): void {
+  if (configFilePath === ':memory:') {
+    return;
+  }
+  const absConfig = resolve(configFilePath);
+  const parent = dirname(absConfig);
+  mkdirSync(parent, { recursive: true, mode: 0o700 });
+  try {
+    chmodSync(parent, 0o700);
+  } catch {
+    // Melhor esforço
+  }
+  const tempPath = join(parent, `.tmp-${randomUUID()}`);
+  writeFileSync(
+    tempPath,
+    `${JSON.stringify({ workspaceDir, updatedAt: new Date().toISOString() }, null, 2)}\n`,
+    { encoding: 'utf8', mode: 0o600 },
+  );
+  renameSync(tempPath, absConfig);
+  try {
+    chmodSync(absConfig, 0o600);
+  } catch {
+    // Melhor esforço
+  }
+}
+
+/**
+ * Gerencia a pasta de trabalho ativa do SimpleDecks (Modelo 3) com troca ao vivo
+ * via menu `Arquivo → Definir pasta de trabalho...` sem reiniciar o servidor.
+ */
+export class LocalWorkspaceManager {
+  private readonly configFilePath: string | null;
+  private readonly explicitStateDbPath: string | null;
+  private store: LocalWorkspaceStore;
+
+  constructor(options: LocalWorkspaceManagerOptions) {
+    this.configFilePath = options.configFilePath ?? null;
+    this.explicitStateDbPath = options.explicitStateDbPath ?? null;
+    const saved =
+      this.configFilePath && this.configFilePath !== ':memory:'
+        ? readSavedWorkspaceDir(this.configFilePath)
+        : null;
+    const activeDir = saved ?? resolve(expandUserPath(options.defaultWorkspaceDir));
+    this.store = new LocalWorkspaceStore({
+      workspaceDir: activeDir,
+      stateDbPath: this.explicitStateDbPath,
+    });
+  }
+
+  public getWorkspaceDir(): string {
+    return this.store.getWorkspaceDir();
+  }
+
+  public getStateDbPath(): string {
+    return this.store.getStateDbPath();
+  }
+
+  public load(): LoadedWorkspaceResult {
+    return this.store.load();
+  }
+
+  public save(rawCandidate: unknown): SavedWorkspaceResult {
+    return this.store.save(rawCandidate);
+  }
+
+  public switchLocation(
+    rawPath: string,
+    options: { readonly copyCurrent?: boolean } = {},
+  ): SwitchWorkspaceResult {
+    const targetDir = validateWorkspaceDirectoryPath(rawPath);
+    const currentDir = this.store.getWorkspaceDir();
+
+    if (resolve(targetDir) === resolve(currentDir)) {
+      return {
+        workspaceDir: currentDir,
+        copiedFiles: 0,
+        loaded: this.store.load(),
+      };
+    }
+
+    mkdirSync(targetDir, { recursive: true, mode: 0o700 });
+    const realTarget = realpathSync(targetDir);
+    let copiedFiles = 0;
+
+    if (options.copyCurrent) {
+      const currentLoaded = this.store.load();
+      if (currentLoaded.snapshot) {
+        const snap = currentLoaded.snapshot;
+        for (const [deckKey, mdxContent] of Object.entries(snap.deckSources)) {
+          const { folderName, fileName } = parseDeckKey(deckKey);
+          const destDir = join(realTarget, folderName);
+          const destFile = join(destDir, fileName);
+          if (!existsSync(destFile)) {
+            mkdirSync(destDir, { recursive: true });
+            writeFileSync(destFile, mdxContent, 'utf8');
+            copiedFiles += 1;
+          }
+        }
+
+        const ownerByLayout = new Map<string, string>();
+        for (const folder of snap.layoutFolders) {
+          if (folder.id === LAYOUT_LIBRARY_FOLDER_ID || !isSafeSegment(folder.name)) {
+            continue;
+          }
+          for (const fileName of folder.files) {
+            if (!ownerByLayout.has(fileName)) {
+              ownerByLayout.set(fileName, folder.name);
+            }
+          }
+        }
+
+        for (const [layoutName, mdlContent] of Object.entries(snap.layoutSources)) {
+          if (isUnchangedBuiltinLayout(layoutName, mdlContent)) {
+            continue;
+          }
+          validateLayoutFileName(layoutName);
+          const ownerFolder = ownerByLayout.get(layoutName);
+          const destDir = ownerFolder
+            ? join(realTarget, ownerFolder, 'layouts')
+            : join(realTarget, SHARED_LAYOUTS_DIR);
+          const destFile = join(destDir, layoutName);
+          if (!existsSync(destFile)) {
+            mkdirSync(destDir, { recursive: true });
+            writeFileSync(destFile, mdlContent, 'utf8');
+            copiedFiles += 1;
+          }
+        }
+      }
+    }
+
+    this.store.close();
+    this.store = new LocalWorkspaceStore({
+      workspaceDir: targetDir,
+      stateDbPath: this.explicitStateDbPath,
+    });
+
+    if (this.configFilePath && this.configFilePath !== ':memory:') {
+      writeSavedWorkspaceDir(this.configFilePath, targetDir);
+    }
+
+    return {
+      workspaceDir: this.store.getWorkspaceDir(),
+      copiedFiles,
+      loaded: this.store.load(),
+    };
+  }
+
+  public close(): void {
+    this.store.close();
   }
 }

@@ -1,12 +1,16 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { BUILTIN_LAYOUT_SOURCES } from '../../../src/domain/index.js';
 import type { WorkspaceSnapshot } from '../../../src/storage/workspace-ops.js';
 import {
   LAYOUT_LIBRARY_FOLDER_ID,
+  LocalWorkspaceManager,
   LocalWorkspaceStore,
+  validateWorkspaceDirectoryPath,
+  WORKSPACE_STATE_FILENAME,
+  WORKSPACE_STATE_SUBDIR,
   WorkspaceValidationError,
 } from './store.js';
 
@@ -217,5 +221,63 @@ describe('LocalWorkspaceStore (Modelo 3: Pasta Real + SQLite)', () => {
     } finally {
       store.close();
     }
+  });
+
+  it('usa <pasta>/.simpledecks/state.sqlite por padrão e suporta troca ao vivo com cópia opcional e persistência em config (0600)', () => {
+    const root = mkdtempSync(join(tmpdir(), 'sd-workspace-mgr-'));
+    tempDirs.push(root);
+    const dirA = join(root, 'cofre-a');
+    const dirB = join(root, 'cofre-b');
+    const configPath = join(root, 'workspace-config.json');
+
+    // Pré-cria um arquivo em dirB para garantir que copyCurrent não sobrescreva existente
+    mkdirSync(join(dirB, 'projeto-alpha'), { recursive: true });
+    writeFileSync(join(dirB, 'projeto-alpha', 'existente.mdx'), '# Já estava aqui\n', 'utf8');
+
+    const manager = new LocalWorkspaceManager({
+      defaultWorkspaceDir: dirA,
+      configFilePath: configPath,
+    });
+    try {
+      manager.save(makeSampleSnapshot());
+      const expectedDbA = join(dirA, WORKSPACE_STATE_SUBDIR, WORKSPACE_STATE_FILENAME);
+      expect(existsSync(expectedDbA)).toBe(true);
+
+      const switched = manager.switchLocation(dirB, { copyCurrent: true });
+      expect(switched.workspaceDir).toBe(dirB);
+      expect(switched.copiedFiles).toBe(2); // visao.mdx + grade-alpha.mdl
+      expect(existsSync(join(dirB, 'projeto-alpha', 'visao.mdx'))).toBe(true);
+      expect(existsSync(join(dirB, 'projeto-alpha', 'layouts', 'grade-alpha.mdl'))).toBe(true);
+      expect(readFileSync(join(dirB, 'projeto-alpha', 'existente.mdx'), 'utf8')).toContain(
+        '# Já estava aqui',
+      );
+      expect(existsSync(join(dirB, WORKSPACE_STATE_SUBDIR, WORKSPACE_STATE_FILENAME))).toBe(true);
+      expect(statSync(configPath).mode & 0o777).toBe(0o600);
+    } finally {
+      manager.close();
+    }
+
+    // Reabre o manager sem informar dirB -> deve restaurar automaticamente a pasta salva em configPath
+    const restarted = new LocalWorkspaceManager({
+      defaultWorkspaceDir: dirA,
+      configFilePath: configPath,
+    });
+    try {
+      expect(restarted.getWorkspaceDir()).toBe(dirB);
+      const loaded = restarted.load();
+      expect(loaded.snapshot?.deckSources['projeto-alpha/visao.mdx']).toContain('# Olá Disco');
+      expect(loaded.snapshot?.deckSources['projeto-alpha/existente.mdx']).toContain('# Já estava aqui');
+    } finally {
+      restarted.close();
+    }
+  });
+
+  it('bloqueia raízes perigosas do sistema ou pastas sensíveis como pasta de trabalho', () => {
+    expect(() => validateWorkspaceDirectoryPath('/')).toThrow(WorkspaceValidationError);
+    expect(() => validateWorkspaceDirectoryPath('/etc')).toThrow(WorkspaceValidationError);
+    expect(() => validateWorkspaceDirectoryPath('/etc/nginx')).toThrow(WorkspaceValidationError);
+    expect(() => validateWorkspaceDirectoryPath(homedir())).toThrow(WorkspaceValidationError);
+    expect(() => validateWorkspaceDirectoryPath('~')).toThrow(WorkspaceValidationError);
+    expect(() => validateWorkspaceDirectoryPath('~/.ssh')).toThrow(WorkspaceValidationError);
   });
 });

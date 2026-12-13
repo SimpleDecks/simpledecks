@@ -202,12 +202,40 @@ describe('Backend Modular — Observabilidade, Segurança, Auth PKCE e Library (
     const loadedRes = await fetch(`${localUrl}/api/workspace`);
     const loadedBody = (await loadedRes.json()) as {
       initialized: boolean;
+      workspaceDir: string;
       snapshot: { deckSources: Record<string, string> };
     };
     expect(loadedBody.initialized).toBe(true);
+    expect(loadedBody.workspaceDir).toBe(workspaceDir);
     expect(loadedBody.snapshot.deckSources['demo/oi.mdx']).toContain('# Olá SQLite + Disco');
 
-    // Modo VPS: leitura retorna browser-only e PUT bloqueia com 403
+    // Troca de pasta ao vivo via POST /api/workspace/location com cópia
+    const nextWorkspaceDir = join(tempRoot, 'workspace-novo');
+    const switchRes = await fetch(`${localUrl}/api/workspace/location`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: nextWorkspaceDir, copyCurrent: true }),
+    });
+    expect(switchRes.status).toBe(200);
+    const switchBody = (await switchRes.json()) as {
+      ok: boolean;
+      workspaceDir: string;
+      copiedFiles: number;
+    };
+    expect(switchBody.ok).toBe(true);
+    expect(switchBody.workspaceDir).toBe(nextWorkspaceDir);
+    expect(switchBody.copiedFiles).toBe(1);
+    expect(existsSync(join(nextWorkspaceDir, 'demo', 'oi.mdx'))).toBe(true);
+
+    // Tentativa de apontar para diretório de sistema bloqueado retorna 400
+    const badSwitch = await fetch(`${localUrl}/api/workspace/location`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: '/etc' }),
+    });
+    expect(badSwitch.status).toBe(400);
+
+    // Modo VPS: leitura retorna browser-only, PUT e POST /location bloqueiam com 403
     const vpsConfig = parseServerConfig({
       APP_MODE: 'vps',
       SESSION_SECRET: 's'.repeat(40),
@@ -235,5 +263,12 @@ describe('Backend Modular — Observabilidade, Segurança, Auth PKCE e Library (
       body: JSON.stringify({ schemaVersion: 1 }),
     });
     expect(vpsPut.status).toBe(403);
+
+    const vpsSwitch = await fetch(`${vpsUrl}/api/workspace/location`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: nextWorkspaceDir }),
+    });
+    expect(vpsSwitch.status).toBe(403);
   });
 });
