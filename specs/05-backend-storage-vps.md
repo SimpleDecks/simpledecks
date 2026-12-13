@@ -1,19 +1,47 @@
 # Spec 05 — Backend Modular, Armazenamento & Dual-Mode (Local + VPS)
 
-> **Status:** Aprovada (v1.0)  
-> **Módulos alvo:** `server/`, `deploy/`  
-> **ADRs relacionados:** [ADR-001](../docs/adr/ADR-001-arquitetura-web-first-dual-mode.md), [ADR-003](../docs/adr/ADR-003-estrategia-ia-openrouter-vps-sem-ia.md), [ADR-004](../docs/adr/ADR-004-seguranca-zero-innerhtml-postgres-roles.md)
+> **Status:** Aprovada (v1.1 — atualizada pelo ADR-005)  
+> **Módulos alvo:** `server/`, `deploy/`, `src/storage/`  
+> **ADRs relacionados:** [ADR-001](../docs/adr/ADR-001-arquitetura-web-first-dual-mode.md), [ADR-003](../docs/adr/ADR-003-estrategia-ia-openrouter-vps-sem-ia.md), [ADR-004](../docs/adr/ADR-004-seguranca-zero-innerhtml-postgres-roles.md), [ADR-005](../docs/adr/ADR-005-local-first-filesystem-e-vps-stateless.md)
 
 ---
 
 ## 1. Dual-Mode de Execução
 
-| Característica | Modo Local (`APP_MODE=local`) | Modo VPS (`APP_MODE=vps`) |
+| Característica | Modo Local (`APP_MODE=local`) | Modo VPS Pública (`APP_MODE=vps`) |
 | :--- | :--- | :--- |
 | **Bind de rede** | `127.0.0.1` exclusivamente | `127.0.0.1` atrás de reverse proxy HTTPS (Caddy/Nginx) |
-| **Autenticação** | Single-user local (sem login) | **Google OAuth 2.0** (PKCE + `state`) + visitantes em modo Demo somente-leitura/memória |
-| **Persistência** | Local (PostgreSQL efêmero via `start-local.sh` ou modo 100% browser IndexedDB) | **PostgreSQL 18** com roles separados |
-| **Assistente IA** | **Ativo** via OpenRouter + DeepSeek (`OPENROUTER_API_KEY` local) | **Desabilitado por padrão** (`AI_ENABLED=false`) — apenas demo + modelos prontos |
+| **Autenticação** | Single-user local (sem login) | **Vitrine pública stateless (sem login/contas — ADR-005)** |
+| **Persistência** | **Modelo 3: Pasta real no disco (`.mdx` + `.mdl` + `assets/`) + SQLite nativo (`node:sqlite`, `WAL`)** para estado auxiliar e Lixeira | **Stateless no servidor** (`PUT /api/workspace` → `403`); visitante salva temporariamente no próprio navegador (`IndexedDB`) e exporta `.pptx`/PDF/`.zip` |
+| **Assistente IA** | **Ativo** via OpenRouter + DeepSeek (`OPENROUTER_API_KEY` local) | **Desabilitado por padrão** (`AI_ENABLED=false`) — apenas demonstração + `modelos-prontos` |
+
+---
+
+## 1.1 Módulo `workspace/` — Persistência Local em Pasta Real + SQLite (`ADR-005`)
+
+- **Variáveis de ambiente (opcionais, com defaults seguros em `.local-data/`):**
+  - `SIMPLEDECKS_WORKSPACE_DIR`: pasta real onde projetos, `.mdx` e `.mdl` customizados são gravados (default: `.local-data/workspace`, permissão `0700`).
+  - `SIMPLEDECKS_STATE_DB_PATH`: caminho do banco SQLite auxiliar (`node:sqlite`, `PRAGMA journal_mode = WAL`, permissão `0600`; default: `.local-data/workspace-state.sqlite`, suporta `':memory:'` em testes).
+- **Estrutura de arquivos no disco (`SIMPLEDECKS_WORKSPACE_DIR`):**
+  - Apresentações: `<projeto>/<arquivo>.mdx` (UTF-8 puro).
+  - Layouts customizados de um projeto: `<projeto>/layouts/<layout>.mdl` (os 13 layouts padrão de `Layouts SimpleDecks` inalterados não são duplicados no disco).
+  - **Segurança anti-path-traversal:** todo nome de pasta/arquivo é validado e resolvido com `realpath`/containment dentro de `SIMPLEDECKS_WORKSPACE_DIR`, rejeitando `..`, barras absolutas, caracteres nulos e symlinks que escapem da raiz.
+  - **Preservação de arquivos externos:** o store só remove arquivos `.mdx`/`.mdl` previamente gerenciados que foram excluídos pelo usuário, jamais removendo `.git/`, `README.md` ou outros arquivos da pasta.
+  - **Sincronização com edições externas:** ao ler o workspace (`GET /api/workspace`), o store reconcilia o estado do SQLite com o conteúdo atual dos `.mdx` e `<projeto>/layouts/*.mdl` no disco (refletindo edições feitas por Git, editores externos ou agentes de IA, além de descobrir novos arquivos `.mdx`/`.mdl` adicionados no disco).
+- **Estado auxiliar no SQLite (`workspace-state.sqlite`):**
+  - Tabela `workspace_meta`: `schema_version`, `catalog_version`, `locale`, `editor_open`, `selected_deck`, `selected_layout`, `deck_folders_json`, `layout_folders_json`, `renamed_builtins_json`, `updated_at`.
+  - Tabela `managed_files`: índice dos caminhos relativos (`.mdx`/`.mdl`) gerenciados pelo estúdio (`rel_path`, `kind`, `updated_at`), garantindo remoção segura sem tocar arquivos externos.
+  - Tabela `trash_items`: itens movidos para a Lixeira com payload completo para restauração em 1 clique.
+- **Endpoints REST:**
+  - `GET /api/workspace`:
+    - Em `APP_MODE=local`: retorna `200` com `{ mode: 'filesystem+sqlite', initialized, snapshot, stats }`.
+    - Em `APP_MODE=vps`: retorna `200` com `{ mode: 'browser-only', initialized: false, snapshot: null }`.
+  - `PUT /api/workspace`:
+    - Em `APP_MODE=local`: valida o `WorkspaceSnapshot` (teto de `8 MB`), sincroniza arquivos no disco + transação SQLite e retorna `200 { ok: true, mode: 'filesystem+sqlite', updatedAt, stats }`.
+    - Em `APP_MODE=vps`: retorna `403` com `{ error: 'WORKSPACE_LOCAL_ONLY' }` sem tocar o disco.
+- **Migração automática no frontend (`src/storage/server-store.ts`):**
+  - No boot em modo local, se o servidor retornar `initialized: false`, o frontend lê eventuais dados legados do `IndexedDB` (ou cria o snapshot padrão se também estiver vazio) e grava imediatamente via `PUT /api/workspace`, migrando o usuário sem perda de dados.
+  - Se o servidor retornar `mode: 'browser-only'` (VPS) ou estiver offline, o estúdio opera sobre `IndexedDB` transparentemente.
 
 ---
 
