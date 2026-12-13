@@ -144,7 +144,7 @@ simpledecks/
 │   ├── storage/      # Persistência local (IndexedDB), pastas por projeto e lixeira
 │   ├── ui/           # Shell simétrico, superfícies de editor, ícones e seletor visual de layouts
 │   └── i18n/         # Interface bilíngue PT-BR / EN
-├── server/           # Backend Node.js 22 modular (assets, AI gateway, extrator PPTX/PDF, SQL Postgres 18)
+├── server/           # Backend Node.js 22 modular (workspace pasta+SQLite, assets, AI gateway, extrator PPTX/PDF)
 ├── specs/            # Especificações executáveis (Spec-Driven Development)
 ├── docs/             # ADRs, Plano Mestre SDD e guia de setup local
 ├── public/           # Logo oficial, favicon e avatar
