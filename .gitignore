@@ -1,0 +1,38 @@
+# Dependências e builds
+node_modules/
+dist/
+dist-server/
+delivery/
+coverage/
+*.tsbuildinfo
+
+# Documentação interna e condução privada (NUNCA versionar ou enviar em PR/push)
+interno/
+/interno/**
+
+# Ambiente e segredos (NUNCA versionar)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+
+# Dados locais, bancos e artefatos de teste
+.local-data/
+.pgdata/
+*.sqlite
+*.sqlite3
+*.db
+tmp/
+
+# Sistema operacional e editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.log

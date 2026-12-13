@@ -1,0 +1,62 @@
+{
+  "name": "simpledecks",
+  "version": "0.1.0",
+  "private": true,
+  "description": "LLM-first Slide Studio — Markdown (.mdx) + ASCII LSD grids (.mdl) + Mermaid → live dual-editor preview, fullscreen presentation, and editable PPTX/PDF/ZIP export.",
+  "homepage": "https://github.com/SimpleDecks/simpledecks#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/SimpleDecks/simpledecks.git"
+  },
+  "bugs": {
+    "url": "https://github.com/SimpleDecks/simpledecks/issues"
+  },
+  "keywords": [
+    "presentations",
+    "slides",
+    "markdown",
+    "mdx",
+    "lsd",
+    "mermaid",
+    "pptx",
+    "llm-first",
+    "open-source",
+    "typescript"
+  ],
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "start:local": "bash scripts/start-local.sh",
+    "build:server": "tsc -p tsconfig.server.json",
+    "server": "npm run build:server && node dist-server/server/index.js",
+    "build": "vite build && npm run build:server",
+    "preview": "vite preview --host 127.0.0.1",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "verify": "bash scripts/verify.sh"
+  },
+  "devDependencies": {
+    "@types/node": "^22.14.0",
+    "eslint": "^10.16.0",
+    "globals": "^16.0.0",
+    "happy-dom": "^21.0.4",
+    "typescript": "^5.9.0",
+    "typescript-eslint": "^8.75.0",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "jszip": "^3.10.2",
+    "mermaid": "^12.4.1",
+    "pptxgenjs": "^4.0.1"
+  },
+  "overrides": {
+    "image-size": "^2.3.0"
+  }
+}

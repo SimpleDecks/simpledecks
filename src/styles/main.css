@@ -1,0 +1,902 @@
+@import './tokens.css';
+@import './slide.css';
+@import './editor.css';
+@import './print.css';
+@import './ai-chat.css';
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+#app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.sd-icon {
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   Barra Superior — Menu Completo de Funcionalidades
+   ========================================================================== */
+.sd-session-bar {
+  height: var(--session-bar-height);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  gap: 12px;
+}
+
+.sd-topbar-left,
+.sd-topbar-menu,
+.sd-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sd-dropdown {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.sd-dropdown-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 95;
+  min-width: 230px;
+  padding: 6px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sd-dropdown-panel[hidden] {
+  display: none;
+}
+
+.sd-dropdown-section {
+  padding: 6px 10px 3px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.sd-dropdown-divider {
+  height: 1px;
+  background: var(--border);
+  margin: 5px 4px;
+}
+
+.sd-dropdown-item {
+  appearance: none;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  padding: 7px 10px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sd-dropdown-item:hover:not(:disabled),
+.sd-dropdown-item:focus-visible {
+  background: var(--surface-2);
+  color: var(--amber);
+  outline: none;
+}
+
+.sd-dropdown-item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.sd-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--amber);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.sd-menu-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.sd-menu-btn:hover {
+  background: var(--surface-2);
+  border-color: var(--border);
+}
+
+.sd-menu-btn:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 1px;
+}
+
+.sd-menu-btn--primary {
+  background: var(--accent);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.sd-menu-btn--primary:hover {
+  background: var(--accent-hover);
+  border-color: transparent;
+}
+
+.sd-menu-btn--subtle {
+  color: var(--muted);
+  border-color: var(--border);
+  background: var(--bg);
+}
+
+.sd-menu-btn--subtle:hover {
+  color: var(--text);
+}
+
+.sd-menu-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--border);
+  margin: 0 2px;
+}
+
+/* ==========================================================================
+   Shell Principal — Explorer Esquerdo + Splitter + Área Centro-Direita
+   ========================================================================== */
+.sd-shell {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  width: 100%;
+  background: var(--bg);
+}
+
+/* ==========================================================================
+   Barra Lateral Esquerda — Explorer estilo VS Code / Obsidian
+   ========================================================================== */
+.sd-sidebar {
+  flex: 0 0 auto;
+  width: var(--sd-sidebar-width, 280px);
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  min-height: 0;
+  overflow: hidden;
+  user-select: none;
+}
+
+.sd-sidebar--collapsed {
+  width: 44px;
+}
+
+.sd-sidebar-header {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  flex-shrink: 0;
+  min-height: 38px;
+}
+
+.sd-tablist {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.sd-tab {
+  appearance: none;
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 8px 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+}
+
+.sd-tab:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+.sd-tab:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: -2px;
+}
+
+.sd-tab[aria-selected='true'] {
+  color: var(--text);
+  border-bottom-color: var(--amber);
+}
+
+.sd-collapse-btn {
+  appearance: none;
+  width: 34px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-left: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.12s ease, background 0.12s ease;
+}
+
+.sd-collapse-btn:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+.sd-collapse-btn:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: -2px;
+}
+
+/* Rail colapsada (44px) */
+.sd-rail {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+  padding: 6px 0 0;
+  gap: 6px;
+}
+
+.sd-rail-footer {
+  height: var(--footer-bar-height);
+  width: 100%;
+  flex-shrink: 0;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sd-sidebar--collapsed .sd-sidebar-header,
+.sd-sidebar--collapsed .sd-explorer-body,
+.sd-sidebar--collapsed .sd-panel-editor,
+.sd-sidebar--collapsed .sd-sidebar-footer {
+  display: none;
+}
+
+.sd-explorer-body[hidden],
+.sd-panel-editor[hidden] {
+  display: none;
+}
+
+.sd-sidebar--collapsed .sd-rail {
+  display: flex;
+}
+
+.sd-rail-btn {
+  appearance: none;
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.12s ease, background 0.12s ease, border-color 0.12s ease;
+}
+
+.sd-rail-btn:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+.sd-rail-btn:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 1px;
+}
+
+.sd-rail-btn--active {
+  color: var(--amber);
+  background: var(--surface-2);
+  border-color: var(--border);
+}
+
+.sd-rail-divider {
+  width: 24px;
+  height: 1px;
+  background: var(--border);
+  margin: 2px 0;
+}
+
+.sd-rail-spacer {
+  flex: 1;
+}
+
+/* Corpo do Explorer (expandido) */
+.sd-explorer-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 10px 8px;
+  background: var(--bg);
+}
+
+.sd-explorer-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 6px 8px;
+  gap: 6px;
+}
+
+.sd-explorer-toolbar--icons-only {
+  justify-content: flex-end;
+  padding: 0 4px 6px;
+}
+
+.sd-explorer-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.sd-icon-action--icon-only {
+  padding: 5px;
+  min-width: 26px;
+  min-height: 26px;
+  justify-content: center;
+}
+
+.sd-explorer-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.sd-icon-action {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.sd-icon-action:hover {
+  background: var(--surface-2);
+  border-color: var(--amber);
+}
+
+.sd-icon-action:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 1px;
+}
+
+.sd-tree {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.sd-tree-children {
+  list-style: none;
+  margin: 2px 0 4px 12px;
+  padding: 0 0 0 8px;
+  border-left: 1px solid var(--border);
+}
+
+.sd-tree-children[hidden] {
+  display: none;
+}
+
+.sd-tree-item-btn {
+  appearance: none;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.1s ease, color 0.1s ease;
+}
+
+.sd-tree-item-btn:hover {
+  background: var(--surface);
+}
+
+.sd-tree-item-btn:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: -2px;
+}
+
+.sd-tree-item-btn--folder {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.sd-tree-item-btn--active {
+  background: var(--surface-2);
+  color: var(--amber);
+}
+
+.sd-tree-tag {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--muted);
+}
+
+/* Rodapé da barra lateral esquerda — mesma altura fixa da barra de IA */
+.sd-sidebar-footer {
+  height: var(--footer-bar-height);
+  flex-shrink: 0;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+}
+
+.sd-doc-link {
+  appearance: none;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  text-align: left;
+  transition: color 0.12s ease, background 0.12s ease, border-color 0.12s ease;
+}
+
+.sd-doc-brand-wrap {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.sd-doc-brand-name {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.sd-doc-version {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  opacity: 0.72;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sd-doc-link:hover {
+  color: var(--text);
+  background: var(--surface-2);
+  border-color: var(--border);
+}
+
+.sd-doc-link:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 1px;
+}
+
+/* ==========================================================================
+   Divisor Vertical Redimensionável (Splitter)
+   ========================================================================== */
+.sd-splitter {
+  flex: 0 0 5px;
+  background: var(--border);
+  cursor: col-resize;
+  position: relative;
+  transition: background 0.12s ease;
+}
+
+.sd-splitter::after {
+  content: '';
+  position: absolute;
+  inset: 0 -2px;
+}
+
+.sd-splitter:hover,
+.sd-splitter--dragging {
+  background: var(--amber);
+}
+
+.sd-splitter:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: -1px;
+}
+
+.sd-splitter--disabled {
+  flex-basis: 1px;
+  cursor: default;
+  pointer-events: none;
+  background: var(--border);
+}
+
+.sd-splitter--disabled::after {
+  display: none;
+}
+
+/* ==========================================================================
+   Área Principal Centro-Direita — Palco do Slide + Barra Inferior de IA
+   ========================================================================== */
+.sd-workspace {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  position: relative;
+}
+
+.sd-stage-area {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  padding: 18px 24px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.sd-stage-frame {
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  max-width: 1360px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+  text-align: center;
+  gap: 10px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+
+.sd-stage-kicker {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--amber);
+}
+
+.sd-stage-frame h1 {
+  margin: 0;
+  font-size: 28px;
+  color: var(--text);
+}
+
+.sd-stage-frame p {
+  margin: 0;
+  color: var(--muted);
+  max-width: 56ch;
+}
+
+.sd-stage-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.sd-accent-pill {
+  padding: 5px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.sd-muted-pill {
+  padding: 5px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+/* ==========================================================================
+   Barra Inferior Centro-Direita — IA (Estilo Karu-Live) + Dúvidas (?)
+   Mesma altura fixa (--footer-bar-height) do rodapé da barra lateral esquerda
+   ========================================================================== */
+.sd-ai-dock {
+  height: var(--footer-bar-height);
+  flex-shrink: 0;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  position: relative;
+}
+
+.sd-ai-bar {
+  width: 100%;
+  max-width: 1040px;
+  height: 32px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px 0 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  transition: border-color 0.15s ease;
+}
+
+.sd-ai-bar:focus-within {
+  border-color: var(--amber);
+}
+
+.sd-ai-leading {
+  color: var(--amber);
+  display: inline-flex;
+  align-items: center;
+}
+
+.sd-ai-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  padding: 0 4px;
+  outline: none;
+}
+
+.sd-ai-input::placeholder {
+  color: var(--muted);
+}
+
+.sd-ai-send-btn {
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.12s ease;
+}
+
+.sd-ai-send-btn:hover {
+  background: var(--accent-hover);
+}
+
+.sd-ai-send-btn:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
+}
+
+.sd-ai-help-btn {
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 0.12s ease, background 0.12s ease, border-color 0.12s ease;
+}
+
+.sd-ai-help-btn:hover {
+  color: var(--text);
+  background: var(--surface-2);
+  border-color: var(--amber);
+}
+
+.sd-ai-help-btn:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
+}
+
+.sd-ai-feedback {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  transform: translateX(-50%);
+  max-width: min(760px, calc(100% - 32px));
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 12px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  z-index: 10;
+}
+
+.sd-ai-feedback[hidden] {
+  display: none;
+}
+
+/* ==========================================================================
+   Modal de Ajuda / Documentação (DOM Seguro)
+   ========================================================================== */
+.sd-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 40;
+}
+
+.sd-modal-backdrop[hidden] {
+  display: none;
+}
+
+.sd-modal {
+  max-height: 100%;
+  overflow-y: auto;
+  width: 100%;
+  max-width: 560px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 18px 20px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
+}
+
+.sd-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.sd-modal-header h2 {
+  margin: 0;
+  font-size: 16px;
+  color: var(--text);
+}
+
+.sd-modal-body {
+  color: var(--muted);
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sd-modal-body p {
+  margin: 0;
+}
+
+.sd-modal-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+@media (max-width: 900px) {
+  .sd-topbar-menu {
+    display: none;
+  }
+}

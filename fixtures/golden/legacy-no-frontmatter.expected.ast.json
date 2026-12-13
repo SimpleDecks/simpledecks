@@ -1,0 +1,147 @@
+{
+  "schemaVersion": "1.0",
+  "meta": {
+    "title": "Sem título",
+    "author": null,
+    "defaultLayout": "default.mdl",
+    "aspectRatio": "16:9",
+    "theme": "dark"
+  },
+  "slides": [
+    {
+      "index": 0,
+      "layoutRef": "default.mdl",
+      "layoutSource": "fallback",
+      "notes": "",
+      "blocks": {
+        "default": [
+          {
+            "type": "heading",
+            "level": 1,
+            "spans": [
+              {
+                "text": "Apresentação Legada",
+                "marks": []
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "spans": [
+              {
+                "text": "Parágrafo com ",
+                "marks": []
+              },
+              {
+                "text": "negrito",
+                "marks": [
+                  "bold"
+                ]
+              },
+              {
+                "text": ", ",
+                "marks": []
+              },
+              {
+                "text": "itálico",
+                "marks": [
+                  "italic"
+                ]
+              },
+              {
+                "text": " e ",
+                "marks": []
+              },
+              {
+                "text": "código",
+                "marks": [
+                  "code"
+                ]
+              },
+              {
+                "text": ".",
+                "marks": []
+              }
+            ]
+          },
+          {
+            "type": "list",
+            "ordered": false,
+            "start": 1,
+            "items": [
+              {
+                "spans": [
+                  {
+                    "text": "Item 1",
+                    "marks": []
+                  }
+                ],
+                "children": [
+                  {
+                    "type": "list",
+                    "ordered": false,
+                    "start": 1,
+                    "items": [
+                      {
+                        "spans": [
+                          {
+                            "text": "Subitem 1.1",
+                            "marks": []
+                          }
+                        ],
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "spans": [
+                  {
+                    "text": "Item 2",
+                    "marks": []
+                  }
+                ],
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "index": 1,
+      "layoutRef": "default.mdl",
+      "layoutSource": "fallback",
+      "notes": "",
+      "blocks": {
+        "default": [
+          {
+            "type": "blockquote",
+            "blocks": [
+              {
+                "type": "paragraph",
+                "spans": [
+                  {
+                    "text": "Citação preservada do formato 0.2.6",
+                    "marks": []
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "spans": [
+              {
+                "text": "Texto final do segundo slide.",
+                "marks": []
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "diagnostics": []
+}

@@ -1,0 +1,57 @@
+/* ==========================================================================
+   Exportação PDF 16:9 Nativa via @media print (Spec 02 §2.2)
+   ========================================================================== */
+
+.sd-print-root {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: 1920px 1080px;
+    margin: 0;
+  }
+
+  @page standard {
+    size: 1440px 1080px;
+    margin: 0;
+  }
+
+  .sd-print-page--standard {
+    page: standard;
+  }
+
+  html,
+  body {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #161512 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  #app {
+    display: none !important;
+  }
+
+  .sd-print-root {
+    display: block !important;
+    margin: 0;
+    padding: 0;
+  }
+
+  .sd-print-page {
+    width: 1920px;
+    height: 1080px;
+    overflow: hidden;
+    page-break-after: always;
+    break-after: page;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .sd-print-page:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+}

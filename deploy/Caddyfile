@@ -1,0 +1,23 @@
+# Reverse Proxy HTTPS para SimpleDeck Web na VPS (Spec 05 / Spec 06)
+# Substitua seu-dominio.exemplo pelo dominio real em /etc/caddy/Caddyfile
+
+seu-dominio.exemplo {
+    encode zstd gzip
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        -Server
+    }
+
+    # Metricas Prometheus restritas exclusivamente a loopback (127.0.0.1)
+    @metrics path /metrics
+    respond @metrics 403
+
+    reverse_proxy 127.0.0.1:3000 {
+        header_up X-Forwarded-Proto {scheme}
+        header_up X-Real-IP {remote_host}
+    }
+}

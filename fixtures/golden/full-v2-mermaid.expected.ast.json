@@ -1,0 +1,154 @@
+{
+  "schemaVersion": "1.0",
+  "meta": {
+    "title": "Apresentação Exemplo SDD",
+    "author": "usuario-demo",
+    "defaultLayout": "painel_ia.mdl",
+    "aspectRatio": "16:9",
+    "theme": "dark"
+  },
+  "slides": [
+    {
+      "index": 0,
+      "layoutRef": "capa.mdl",
+      "layoutSource": "slide_override",
+      "notes": "Abrir destacando o contrato JSON compartilhado.",
+      "blocks": {
+        "t": [
+          {
+            "type": "heading",
+            "level": 1,
+            "spans": [
+              {
+                "text": "SimpleDeck Web",
+                "marks": [
+                  "bold"
+                ]
+              }
+            ]
+          }
+        ],
+        "s": [
+          {
+            "type": "paragraph",
+            "spans": [
+              {
+                "text": "Estúdio LLM-first com ",
+                "marks": []
+              },
+              {
+                "text": "documentação",
+                "marks": [],
+                "href": "https://example.org/docs"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "index": 1,
+      "layoutRef": "painel_ia.mdl",
+      "layoutSource": "deck_default",
+      "notes": "",
+      "blocks": {
+        "t": [
+          {
+            "type": "heading",
+            "level": 1,
+            "spans": [
+              {
+                "text": "Arquitetura e Diagrama",
+                "marks": []
+              }
+            ]
+          }
+        ],
+        "a": [
+          {
+            "type": "table",
+            "headers": [
+              [
+                {
+                  "text": "Módulo",
+                  "marks": []
+                }
+              ],
+              [
+                {
+                  "text": "Papel",
+                  "marks": []
+                }
+              ]
+            ],
+            "alignments": [
+              "left",
+              "center"
+            ],
+            "rows": [
+              [
+                [
+                  {
+                    "text": "Domain",
+                    "marks": []
+                  }
+                ],
+                [
+                  {
+                    "text": "Parser puro",
+                    "marks": []
+                  }
+                ]
+              ],
+              [
+                [
+                  {
+                    "text": "Render",
+                    "marks": []
+                  }
+                ],
+                [
+                  {
+                    "text": "CSS Grid",
+                    "marks": []
+                  }
+                ]
+              ]
+            ]
+          },
+          {
+            "type": "code",
+            "language": "ts",
+            "source": "// Separador abaixo não pode quebrar o slide\nconst sep = \"---\";"
+          }
+        ],
+        "b": [
+          {
+            "type": "mermaid",
+            "source": "flowchart LR\n  A[MDX] --> B[AST]"
+          }
+        ],
+        "c": [
+          {
+            "type": "paragraph",
+            "spans": [
+              {
+                "text": "Bloco órfão para teste de diagnóstico.",
+                "marks": []
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "diagnostics": [
+    {
+      "severity": "warning",
+      "code": "ORPHAN_BLOCK",
+      "slideIndex": 1,
+      "line": 41,
+      "message": "Bloco 'c' não existe no layout 'painel_ia.mdl'."
+    }
+  ]
+}

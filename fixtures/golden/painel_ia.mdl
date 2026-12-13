@@ -1,0 +1,9 @@
+[ t | t | t | t | t | t ]
+[ a | a | a | b | b | b ]
+[ a | a | a | b | b | b ]
+
+default.bgcolor="#161512"
+default.fontcolor="#e0dedb"
+t.h1.fontcolor="#d4962a"
+a.bgcolor="#262421"
+b.bgcolor="#302e2b"

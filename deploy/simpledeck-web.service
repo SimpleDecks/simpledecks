@@ -1,0 +1,35 @@
+[Unit]
+Description=SimpleDeck Web (Dual-Mode Slide Studio)
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=simpledeck
+Group=simpledeck
+WorkingDirectory=/opt/simpledeck-web/current
+EnvironmentFile=/etc/simpledeck-web/env
+ExecStart=/usr/bin/node /opt/simpledeck-web/current/dist-server/server/index.js
+Restart=on-failure
+RestartSec=3
+
+# Hardening systemd (Spec 06)
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictRealtime=true
+RestrictNamespaces=true
+LockPersonality=true
+MemoryMax=512M
+ReadWritePaths=/var/lib/simpledeck-web
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=simpledeck-web
+
+[Install]
+WantedBy=multi-user.target

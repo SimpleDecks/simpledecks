@@ -1,0 +1,42 @@
+---
+title: Apresentação Exemplo SDD
+author: usuario-demo
+default_layout: painel_ia.mdl
+aspect_ratio: 16:9
+theme: dark
+---
+
+:: layout capa.mdl
+:: t
+# **SimpleDeck Web**
+
+:: s
+Estúdio LLM-first com [documentação](https://example.org/docs)
+
+:: notes
+Abrir destacando o contrato JSON compartilhado.
+
+---
+
+:: t
+# Arquitetura e Diagrama
+
+:: a
+| Módulo | Papel |
+| :--- | :---: |
+| Domain | Parser puro |
+| Render | CSS Grid |
+
+```ts
+// Separador abaixo não pode quebrar o slide
+const sep = "---";
+```
+
+:: b
+```mermaid
+flowchart LR
+  A[MDX] --> B[AST]
+```
+
+:: c
+Bloco órfão para teste de diagnóstico.

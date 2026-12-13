@@ -1,0 +1,113 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    # Varredura semanal de seguranca (segundas-feiras 06:00 UTC)
+    - cron: '0 6 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GITLEAKS_VERSION: '8.30.1'
+  GITLEAKS_SHA256: '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb'
+
+jobs:
+  verify:
+    name: Verify (Local = CI)
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: simpledeck_ci_password
+          POSTGRES_DB: simpledeck_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d simpledeck_ci"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install gitleaks (pinned version + SHA-256)
+        run: |
+          set -euo pipefail
+          ARCHIVE="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          URL="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${ARCHIVE}"
+          curl -fsSL "$URL" -o "/tmp/${ARCHIVE}"
+          echo "${GITLEAKS_SHA256}  /tmp/${ARCHIVE}" | sha256sum -c -
+          tar -xzf "/tmp/${ARCHIVE}" -C /tmp gitleaks
+          sudo install -m 0755 /tmp/gitleaks /usr/local/bin/gitleaks
+          rm -f "/tmp/${ARCHIVE}" /tmp/gitleaks
+          gitleaks version
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run unified verification gate (scripts/verify.sh)
+        env:
+          CI: 'true'
+          DATABASE_ADMIN_URL: 'postgresql://postgres:simpledeck_ci_password@127.0.0.1:5432/simpledeck_ci'
+        run: bash scripts/verify.sh
+
+      - name: Package immutable delivery artifact (main only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          mkdir -p delivery
+          SHORT_SHA="${GITHUB_SHA::12}"
+          TARBALL="delivery/simpledecks-${SHORT_SHA}.tar.gz"
+          tar -czf "$TARBALL" dist dist-server landing deploy public package.json package-lock.json server/db
+          (cd delivery && sha256sum "simpledecks-${SHORT_SHA}.tar.gz" > "simpledecks-${SHORT_SHA}.tar.gz.sha256")
+          cat "delivery/simpledecks-${SHORT_SHA}.tar.gz.sha256"
+
+      - name: Upload delivery artifact (main only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: simpledecks-${{ github.sha }}
+          path: |
+            delivery/simpledecks-*.tar.gz
+            delivery/simpledecks-*.tar.gz.sha256
+          retention-days: 30
+          if-no-files-found: error
+
+  dependency-audit:
+    name: Security Dependency Audit
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Audit production dependencies (high/critical)
+        run: npm audit --omit=dev --audit-level=high

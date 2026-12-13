@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="SimpleDeck Web — Estúdio open-source LLM-first de apresentações em Markdown (.mdx), grades LSD (.mdl) e Mermaid."
+    />
+    <title>SimpleDeck Web — LLM-first Slide Studio</title>
+    <link rel="stylesheet" href="./landing.css" />
+  </head>
+  <body>
+    <header class="ld-topbar">
+      <div class="ld-topbar-inner">
+        <div class="ld-brand">
+          <span>SimpleDeck Web</span>
+          <span class="ld-badge">MIT · Open Source</span>
+        </div>
+        <div class="ld-actions">
+          <button type="button" id="ld-lang-btn" class="ld-btn ld-btn--ghost">EN</button>
+          <a href="/" class="ld-btn ld-btn--primary" data-i18n="ctaOpen">Abrir Estúdio</a>
+        </div>
+      </div>
+    </header>
+
+    <main class="ld-main">
+      <section class="ld-hero">
+        <span class="ld-kicker" data-i18n="heroKicker">
+          MARKDOWN (.mdx) · GRADES LSD (.mdl) · MERMAID · PPTX EDITÁVEL
+        </span>
+        <h1 data-i18n="heroTitle">Apresentações profissionais em texto puro, feitas para trabalhar com LLMs.</h1>
+        <p class="ld-lead" data-i18n="heroSubtitle">
+          Crie, versione no Git, apresente em tela cheia (hjkl) e exporte para PowerPoint editável (.pptx), PDF 16:9 ou pacote portável .simpledeck.zip — sem vendor lock-in.
+        </p>
+        <div class="ld-hero-cta">
+          <a href="/" class="ld-btn ld-btn--primary" data-i18n="ctaDemo">Experimentar Estúdio</a>
+          <a href="#lsd" class="ld-btn ld-btn--ghost" data-i18n="ctaGuide">Guia rápido LSD</a>
+        </div>
+      </section>
+
+      <section class="ld-grid" aria-label="Pilares do SimpleDeck Web">
+        <article class="ld-card">
+          <h2 data-i18n="card1Title">Grade Matricial LSD 1:1</h2>
+          <p data-i18n="card1Body">
+            Desenhe layouts em ASCII ([ t | t ] / [ a | b ]) traduzidos com exatidão matemática para CSS Grid em tela e caixas editáveis no PowerPoint.
+          </p>
+        </article>
+        <article class="ld-card">
+          <h2 data-i18n="card2Title">Mermaid & Markdown Completo</h2>
+          <p data-i18n="card2Body">
+            CommonMark + GFM (tabelas, listas aninhadas, código, citações) e diagramas Mermaid sanitizados em SVG na tela e PNG 3x no .pptx.
+          </p>
+        </article>
+        <article class="ld-card">
+          <h2 data-i18n="card3Title">Dual-Mode Seguro (Local + VPS)</h2>
+          <p data-i18n="card3Body">
+            No modo local, use o assistente IA integrado (OpenRouter + DeepSeek) com preview, diff e Undo. Na VPS pública, a IA fica desabilitada por padrão para evitar abusos.
+          </p>
+        </article>
+        <article class="ld-card">
+          <h2 data-i18n="card4Title">Portabilidade Total (.simpledeck.zip)</h2>
+          <p data-i18n="card4Body">
+            Frontmatter YAML grava o default_layout no próprio .mdx. Exporte e reimporte decks completos com todos os layouts .mdl e assets sem perder um byte.
+          </p>
+        </article>
+      </section>
+
+      <section id="lsd" class="ld-code-section">
+        <h2 data-i18n="lsdTitle">Como funciona em 15 segundos</h2>
+        <div class="ld-code-grid">
+          <div class="ld-code-card">
+            <div class="ld-code-head">painel_ia.mdl (LSD v2.1)</div>
+            <pre><code>[ t | t | t | t | t | t ]
+[ a | a | a | b | b | b ]
+[ a | a | a | b | b | b ]
+
+default.bgcolor="#161512"
+t.h1.fontcolor="#d4962a"
+a.bgcolor="#262421"
+b.bgcolor="#302e2b"</code></pre>
+          </div>
+          <div class="ld-code-card">
+            <div class="ld-code-head">apresentacao.mdx (MDX v2)</div>
+            <pre><code>---
+title: Arquitetura SimpleDeck
+default_layout: painel_ia.mdl
+---
+
+:: t
+# Arquitetura em Texto Puro
+
+:: a
+- Domínio 100% puro e testado
+- Exportação .pptx editável
+
+:: b
+```mermaid
+flowchart LR
+  MDX --> AST --> PPTX
+```</code></pre>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="ld-footer">
+      <span data-i18n="footerText">SimpleDeck Web · Licença MIT · Spec-Driven Development</span>
+    </footer>
+
+    <script type="module" src="./landing.js"></script>
+  </body>
+</html>

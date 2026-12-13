@@ -1,0 +1,144 @@
+name: Deploy VPS (Manual Tag / Rollback)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag semantica para deploy ou rollback (ex: v0.1.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  GITLEAKS_VERSION: '8.30.1'
+  GITLEAKS_SHA256: '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb'
+
+jobs:
+  build-and-verify:
+    name: Verify & Package Release
+    runs-on: ubuntu-latest
+    outputs:
+      release_tag: ${{ github.event.inputs.tag }}
+
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: simpledeck_ci_password
+          POSTGRES_DB: simpledeck_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d simpledeck_ci"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - name: Checkout target tag
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.inputs.tag }}
+          fetch-depth: 0
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install gitleaks (pinned version + SHA-256)
+        run: |
+          set -euo pipefail
+          ARCHIVE="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          URL="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${ARCHIVE}"
+          curl -fsSL "$URL" -o "/tmp/${ARCHIVE}"
+          echo "${GITLEAKS_SHA256}  /tmp/${ARCHIVE}" | sha256sum -c -
+          tar -xzf "/tmp/${ARCHIVE}" -C /tmp gitleaks
+          sudo install -m 0755 /tmp/gitleaks /usr/local/bin/gitleaks
+          rm -f "/tmp/${ARCHIVE}" /tmp/gitleaks
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run unified verification gate (scripts/verify.sh)
+        env:
+          CI: 'true'
+          DATABASE_ADMIN_URL: 'postgresql://postgres:simpledeck_ci_password@127.0.0.1:5432/simpledeck_ci'
+        run: bash scripts/verify.sh
+
+      - name: Build immutable release tarball + SHA-256
+        run: |
+          set -euo pipefail
+          mkdir -p delivery
+          TAG="${{ github.event.inputs.tag }}"
+          TARBALL="delivery/simpledecks-${TAG}.tar.gz"
+          tar -czf "$TARBALL" dist dist-server landing deploy public server/db package.json package-lock.json
+          (cd delivery && sha256sum "simpledecks-${TAG}.tar.gz" > "simpledecks-${TAG}.tar.gz.sha256")
+          cat "delivery/simpledecks-${TAG}.tar.gz.sha256"
+
+      - name: Upload immutable release artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-${{ github.event.inputs.tag }}
+          path: |
+            delivery/simpledecks-*.tar.gz
+            delivery/simpledecks-*.tar.gz.sha256
+          retention-days: 90
+          if-no-files-found: error
+
+  deploy-vps:
+    name: Deploy to Production VPS (Manual Approval)
+    needs: build-and-verify
+    runs-on: ubuntu-latest
+    environment: production
+
+    steps:
+      - name: Checkout target tag (for release script)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ needs.build-and-verify.outputs.release_tag }}
+
+      - name: Download verified release artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-${{ needs.build-and-verify.outputs.release_tag }}
+          path: delivery
+
+      - name: Verify SHA-256 locally before transfer
+        run: |
+          set -euo pipefail
+          TAG="${{ needs.build-and-verify.outputs.release_tag }}"
+          (cd delivery && sha256sum -c "simpledecks-${TAG}.tar.gz.sha256")
+
+      - name: Transfer artifact and activate release with automatic rollback
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          RELEASE_TAG: ${{ needs.build-and-verify.outputs.release_tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+          scp -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes \
+            "delivery/simpledecks-${RELEASE_TAG}.tar.gz" \
+            "delivery/simpledecks-${RELEASE_TAG}.tar.gz.sha256" \
+            "deploy/release.sh" \
+            "${VPS_USER}@${VPS_HOST}:/tmp/"
+
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes "${VPS_USER}@${VPS_HOST}" \
+            "bash /tmp/release.sh '${RELEASE_TAG}' '/tmp/simpledecks-${RELEASE_TAG}.tar.gz' '/tmp/simpledecks-${RELEASE_TAG}.tar.gz.sha256' && rm -f /tmp/release.sh '/tmp/simpledecks-${RELEASE_TAG}.tar.gz' '/tmp/simpledecks-${RELEASE_TAG}.tar.gz.sha256'"
