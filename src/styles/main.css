@@ -948,6 +948,40 @@ body {
   line-height: 1.4;
 }
 
+.sd-workspace-current-path {
+  display: block;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  word-break: break-all;
+  user-select: all;
+}
+
+.sd-checkbox-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--text);
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.sd-checkbox-row input[type='checkbox'] {
+  margin-top: 2px;
+  accent-color: var(--accent);
+}
+
+.sd-form-error {
+  color: var(--danger);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
 @media (max-width: 900px) {
   .sd-topbar-menu {
     display: none;
