@@ -93,10 +93,10 @@ import {
   pickLocalProjectFolder,
 } from './storage/fs-access.js';
 import {
-  createIndexedDbAdapter,
   loadWorkspace,
   saveWorkspace,
 } from './storage/local-store.js';
+import { createSmartWorkspaceStore } from './storage/server-store.js';
 import {
   cloneLayoutsIntoProjectFolder,
   createCustomLayout,
@@ -182,11 +182,12 @@ function parseAllLayouts(
 }
 
 async function mountStudio(root: HTMLElement): Promise<void> {
-  const storeAdapter = createIndexedDbAdapter();
+  const workspaceStore = await createSmartWorkspaceStore();
+  const storeAdapter = workspaceStore.adapter;
   let workspace: WorkspaceSnapshot = await loadWorkspace(storeAdapter).catch(() =>
     createDefaultWorkspaceSnapshot(),
   );
-  // Persiste imediatamente eventual migração automática (ex.: consolidação da biblioteca de layouts)
+  // Persiste imediatamente eventual migração automática (ex.: IndexedDB → Pasta Real + SQLite ou consolidação de layouts)
   void saveWorkspace(workspace, storeAdapter);
   let shellLayout: ShellLayoutState = createInitialShellState();
   let parsedLayouts: Record<string, LsdLayout> = parseAllLayouts(workspace.layoutSources);
@@ -5239,6 +5240,13 @@ async function mountStudio(root: HTMLElement): Promise<void> {
 
   syncSelectedLayoutWithActiveSlide();
   renderAll();
+  if (workspaceStore.migratedFromIndexedDb) {
+    showToast(
+      workspace.locale === 'en'
+        ? 'Presentations migrated from browser to local workspace folder + SQLite.'
+        : 'Apresentações migradas do navegador para a pasta local + SQLite.',
+    );
+  }
 }
 
 const appRoot = document.getElementById('app');
