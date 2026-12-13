@@ -13,6 +13,8 @@ export interface ServerConfig {
   readonly aiHistoryDbPath: string;
   readonly assetsDir: string;
   readonly referenceDirsPath: string;
+  readonly workspaceDir: string;
+  readonly workspaceStateDbPath: string;
   readonly databaseAuthUrl: string | null;
   readonly databaseLibraryUrl: string | null;
   readonly sessionSecret: string | null;
@@ -91,11 +93,16 @@ export function parseServerConfig(
     nonEmpty(env['AI_HISTORY_DB_PATH']) ?? '.local-data/ai-conversations.sqlite';
   const assetsDir = nonEmpty(env['ASSETS_DIR']) ?? '.local-data/assets';
   const explicitReferenceDirsPath = nonEmpty(env['AI_REFERENCE_DIRS_PATH']);
+  const isMemoryTestMode = aiHistoryDbPath === ':memory:' && assetsDir === ':memory:';
   const referenceDirsPath =
     explicitReferenceDirsPath ??
-    (aiHistoryDbPath === ':memory:' && assetsDir === ':memory:'
-      ? ':memory:'
-      : '.local-data/reference-dirs.json');
+    (isMemoryTestMode ? ':memory:' : '.local-data/reference-dirs.json');
+  const workspaceDir =
+    nonEmpty(env['SIMPLEDECKS_WORKSPACE_DIR']) ??
+    (isMemoryTestMode ? ':memory:' : '.local-data/workspace');
+  const workspaceStateDbPath =
+    nonEmpty(env['SIMPLEDECKS_STATE_DB_PATH']) ??
+    (isMemoryTestMode ? ':memory:' : '.local-data/workspace-state.sqlite');
 
   const databaseAuthUrl = nonEmpty(env['DATABASE_AUTH_URL']);
   const databaseLibraryUrl = nonEmpty(env['DATABASE_LIBRARY_URL']);
@@ -146,6 +153,8 @@ export function parseServerConfig(
     aiHistoryDbPath,
     assetsDir,
     referenceDirsPath,
+    workspaceDir,
+    workspaceStateDbPath,
     databaseAuthUrl,
     databaseLibraryUrl,
     sessionSecret,

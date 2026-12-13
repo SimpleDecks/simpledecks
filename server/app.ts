@@ -65,6 +65,11 @@ import {
   RevisionConflictError,
 } from './modules/library/store.js';
 import { MetricsRegistry } from './modules/observability/metrics.js';
+import {
+  LocalWorkspaceStore,
+  MAX_WORKSPACE_PAYLOAD_BYTES,
+  WorkspaceValidationError,
+} from './modules/workspace/store.js';
 
 export interface AppDependencies {
   readonly config: ServerConfig;
@@ -73,6 +78,7 @@ export interface AppDependencies {
   readonly aiCheckpointInterval?: number;
   readonly aiHistoryStore?: AIConversationHistoryStore;
   readonly assetStore?: AssetStore;
+  readonly workspaceStore?: LocalWorkspaceStore;
   readonly mediaGateway?: AIMediaGateway;
   readonly referenceDirs?: ReferenceDirectoryManager;
   readonly externalDeckStore?: ExternalDeckStore;
@@ -134,6 +140,15 @@ export function createSimpleDeckServer(deps: AppDependencies): Server {
   const aiHistoryStore =
     deps.aiHistoryStore ?? new AIConversationHistoryStore(config.aiHistoryDbPath);
   const assetStore = deps.assetStore ?? createAssetStore(config.assetsDir);
+  const ownsWorkspaceStore = deps.workspaceStore === undefined;
+  const workspaceStore: LocalWorkspaceStore | undefined =
+    deps.workspaceStore ??
+    (config.appMode === 'local' && config.workspaceDir !== ':memory:'
+      ? new LocalWorkspaceStore({
+          workspaceDir: config.workspaceDir,
+          stateDbPath: config.workspaceStateDbPath,
+        })
+      : undefined);
   const mediaGateway: AIMediaGateway | undefined =
     deps.mediaGateway ??
     (config.appMode === 'local' ? new LocalMediaGateway({ assetStore }) : undefined);
@@ -299,6 +314,72 @@ export function createSimpleDeckServer(deps: AppDependencies): Server {
           buildClearedSessionCookie(config.appPublicUrl.startsWith('https://')),
         );
         sendJson(res, 200, { ok: true }, requestId);
+        return;
+      }
+
+      // ----------------------------------------------------------------------
+      // Local Workspace Module (Modelo 3: Pasta Real .mdx/.mdl + SQLite WAL)
+      // ----------------------------------------------------------------------
+      if (method === 'GET' && pathname === '/api/workspace') {
+        if (config.appMode !== 'local' || !workspaceStore) {
+          sendJson(
+            res,
+            200,
+            {
+              mode: 'browser-only',
+              initialized: false,
+              snapshot: null,
+              updatedAt: null,
+              stats: { deckCount: 0, customLayoutCount: 0, trashCount: 0 },
+            },
+            requestId,
+          );
+          return;
+        }
+        const loaded = workspaceStore.load();
+        sendJson(
+          res,
+          200,
+          {
+            mode: 'filesystem+sqlite',
+            initialized: loaded.initialized,
+            snapshot: loaded.snapshot,
+            updatedAt: loaded.updatedAt,
+            stats: loaded.stats,
+          },
+          requestId,
+        );
+        return;
+      }
+
+      if (method === 'PUT' && pathname === '/api/workspace') {
+        if (config.appMode !== 'local' || !workspaceStore) {
+          sendJson(
+            res,
+            403,
+            {
+              error: 'WORKSPACE_LOCAL_ONLY',
+              message:
+                'Persistência em disco está disponível apenas em APP_MODE=local. Na VPS pública o estúdio salva no navegador.',
+              request_id: requestId,
+            },
+            requestId,
+          );
+          return;
+        }
+        const body = await readJsonBody(req, MAX_WORKSPACE_PAYLOAD_BYTES);
+        const saved = workspaceStore.save(body);
+        sendJson(
+          res,
+          200,
+          {
+            ok: true,
+            mode: 'filesystem+sqlite',
+            updatedAt: saved.updatedAt,
+            stats: saved.stats,
+          },
+          requestId,
+        );
         return;
       }
 
@@ -1295,6 +1376,16 @@ export function createSimpleDeckServer(deps: AppDependencies): Server {
         );
         return;
       }
+      if (error instanceof WorkspaceValidationError) {
+        metrics.recordValidationError();
+        sendJson(
+          res,
+          400,
+          { error: 'INVALID_WORKSPACE_PAYLOAD', message: error.message, request_id: requestId },
+          requestId,
+        );
+        return;
+      }
       if (error instanceof PayloadTooLargeError) {
         sendJson(
           res,
@@ -1316,9 +1407,14 @@ export function createSimpleDeckServer(deps: AppDependencies): Server {
   const server = createServer((req, res) => {
     void handleRequest(req, res);
   });
-  if (ownsHistoryStore) {
+  if (ownsHistoryStore || ownsWorkspaceStore) {
     server.once('close', () => {
-      aiHistoryStore.close();
+      if (ownsHistoryStore) {
+        aiHistoryStore.close();
+      }
+      if (ownsWorkspaceStore && workspaceStore) {
+        workspaceStore.close();
+      }
     });
   }
   return server;

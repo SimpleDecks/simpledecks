@@ -1,5 +1,9 @@
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { BUILTIN_LAYOUT_SOURCES } from '../../src/domain/index.js';
 import { createSimpleDeckServer } from '../app.js';
 import { buildSessionCookie, generatePkcePair, InMemorySessionStore } from './auth/oauth.js';
 import { parseServerConfig } from './core/config.js';
@@ -7,10 +11,14 @@ import type { StructuredLogEntry } from './core/http.js';
 
 describe('Backend Modular — Observabilidade, Segurança, Auth PKCE e Library (Spec 05 / 06)', () => {
   const servers: Array<ReturnType<typeof createSimpleDeckServer>> = [];
+  const tempDirs: string[] = [];
 
   afterEach(async () => {
     for (const s of servers.splice(0)) {
       await new Promise<void>((resolve) => s.close(() => resolve()));
+    }
+    for (const dir of tempDirs.splice(0)) {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 
@@ -123,5 +131,109 @@ describe('Backend Modular — Observabilidade, Segurança, Auth PKCE e Library (
     expect(s2.id).not.toBe(s1.id);
     expect(store.get(s1.id)).toBeNull();
     expect(store.get(s2.id)?.user.id).toBe('u1');
+  });
+
+  it('expõe GET/PUT /api/workspace gravando arquivos reais + SQLite no modo local e bloqueando escrita (403) na VPS', async () => {
+    const tempRoot = mkdtempSync(join(tmpdir(), 'sd-server-workspace-'));
+    tempDirs.push(tempRoot);
+    const workspaceDir = join(tempRoot, 'workspace');
+    const stateDbPath = join(tempRoot, 'workspace-state.sqlite');
+
+    const localConfig = parseServerConfig({
+      APP_MODE: 'local',
+      AI_HISTORY_DB_PATH: ':memory:',
+      ASSETS_DIR: ':memory:',
+      SIMPLEDECKS_WORKSPACE_DIR: workspaceDir,
+      SIMPLEDECKS_STATE_DB_PATH: stateDbPath,
+    });
+    const localServer = createSimpleDeckServer({ config: localConfig, logSink: () => undefined });
+    servers.push(localServer);
+    await new Promise<void>((resolve) => localServer.listen(0, '127.0.0.1', () => resolve()));
+    const localUrl = `http://127.0.0.1:${(localServer.address() as AddressInfo).port}`;
+
+    // Boot inicial sem dados no disco
+    const initialRes = await fetch(`${localUrl}/api/workspace`);
+    expect(initialRes.status).toBe(200);
+    const initialBody = (await initialRes.json()) as {
+      mode: string;
+      initialized: boolean;
+      snapshot: unknown;
+    };
+    expect(initialBody.mode).toBe('filesystem+sqlite');
+    expect(initialBody.initialized).toBe(false);
+    expect(initialBody.snapshot).toBeNull();
+
+    // Salva workspace via PUT /api/workspace
+    const putRes = await fetch(`${localUrl}/api/workspace`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        schemaVersion: 1,
+        catalogVersion: 3,
+        locale: 'pt',
+        editorOpen: false,
+        deckFolders: [
+          { id: 'proj-demo', name: 'demo', pinned: true, expanded: true, files: ['oi.mdx'] },
+        ],
+        layoutFolders: [
+          {
+            id: 'layouts-simpledeck',
+            name: 'Layouts SimpleDecks',
+            pinned: true,
+            expanded: true,
+            files: Object.keys(BUILTIN_LAYOUT_SOURCES),
+          },
+        ],
+        deckSources: {
+          'demo/oi.mdx': '---\ntitle: Oi\n---\n\n# Olá SQLite + Disco\n',
+        },
+        layoutSources: { ...BUILTIN_LAYOUT_SOURCES },
+        selectedDeck: 'demo/oi.mdx',
+        selectedLayout: 'default.mdl',
+      }),
+    });
+    expect(putRes.status).toBe(200);
+    expect(existsSync(join(workspaceDir, 'demo', 'oi.mdx'))).toBe(true);
+    expect(readFileSync(join(workspaceDir, 'demo', 'oi.mdx'), 'utf8')).toContain(
+      '# Olá SQLite + Disco',
+    );
+
+    // Lê de volta via GET /api/workspace
+    const loadedRes = await fetch(`${localUrl}/api/workspace`);
+    const loadedBody = (await loadedRes.json()) as {
+      initialized: boolean;
+      snapshot: { deckSources: Record<string, string> };
+    };
+    expect(loadedBody.initialized).toBe(true);
+    expect(loadedBody.snapshot.deckSources['demo/oi.mdx']).toContain('# Olá SQLite + Disco');
+
+    // Modo VPS: leitura retorna browser-only e PUT bloqueia com 403
+    const vpsConfig = parseServerConfig({
+      APP_MODE: 'vps',
+      SESSION_SECRET: 's'.repeat(40),
+      GOOGLE_CLIENT_ID: 'demo-client',
+      GOOGLE_CLIENT_SECRET: 'demo-secret',
+      GOOGLE_REDIRECT_URI: 'https://demo.exemplo/cb',
+      DATABASE_AUTH_URL: 'postgresql://a:b@127.0.0.1:5432/db',
+      DATABASE_LIBRARY_URL: 'postgresql://a:b@127.0.0.1:5432/db',
+      AI_HISTORY_DB_PATH: ':memory:',
+      ASSETS_DIR: ':memory:',
+    });
+    const vpsServer = createSimpleDeckServer({ config: vpsConfig, logSink: () => undefined });
+    servers.push(vpsServer);
+    await new Promise<void>((resolve) => vpsServer.listen(0, '127.0.0.1', () => resolve()));
+    const vpsUrl = `http://127.0.0.1:${(vpsServer.address() as AddressInfo).port}`;
+
+    const vpsGet = await fetch(`${vpsUrl}/api/workspace`);
+    expect(vpsGet.status).toBe(200);
+    const vpsGetBody = (await vpsGet.json()) as { mode: string };
+    expect(vpsGetBody.mode).toBe('browser-only');
+
+    const vpsPut = await fetch(`${vpsUrl}/api/workspace`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ schemaVersion: 1 }),
+    });
+    expect(vpsPut.status).toBe(403);
   });
 });
