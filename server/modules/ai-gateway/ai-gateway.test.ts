@@ -1163,3 +1163,95 @@ it('pausa em checkpoint a cada N ciclos com gasto/estimativa e retoma via resume
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+it('recupera automaticamente até a 3ª tentativa em queda de stream no OpenRouter e registra error_code estruturado no SSE', async () => {
+  let calls = 0;
+  const flakyFetch: typeof fetch = async () => {
+    calls += 1;
+    if (calls <= 2) {
+      throw new TypeError('terminated');
+    }
+    const encoder = new TextEncoder();
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode(
+            `data: ${JSON.stringify({
+              choices: [{ delta: { content: 'Recuperado na 3ª tentativa.' }, finish_reason: 'stop' }],
+              usage: { prompt_tokens: 100, completion_tokens: 20, total_tokens: 120 },
+            })}\n\ndata: [DONE]\n\n`,
+          ),
+        );
+        controller.close();
+      },
+    });
+    return new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
+  };
+
+  const provider = new OpenRouterProvider({
+    apiKey: 'sk-test-fake-key',
+    model: 'deepseek/deepseek-v4.1-flash',
+    appPublicUrl: 'http://127.0.0.1:5173',
+    timeoutMs: 10_000,
+    fetchImpl: flakyFetch,
+    retryBaseDelayMs: 0,
+  });
+
+  let collected = '';
+  for await (const ev of provider.streamTurn({
+    messages: [{ role: 'user', content: 'Teste' }],
+    maxTokens: 1024,
+    temperature: 0.2,
+  })) {
+    if (ev.type === 'token') {
+      collected += ev.delta;
+    }
+  }
+  expect(calls).toBe(3);
+  expect(collected).toBe('Recuperado na 3ª tentativa.');
+
+  // Valida headers anti-buffering e log estruturado com error_code quando o provedor cai em definitivo
+  const logs: Array<{ error_code?: string; error_name?: string; status: number }> = [];
+  const failingProvider: AIProvider = {
+    name: 'failing-stream-provider',
+    async *streamChat() {
+      yield* [];
+      throw new TypeError('terminated');
+    },
+  };
+  const config = parseServerConfig({
+    APP_MODE: 'local',
+    AI_ENABLED: 'true',
+    AI_HISTORY_DB_PATH: ':memory:',
+    ASSETS_DIR: ':memory:',
+  });
+  const server = createSimpleDeckServer({
+    config,
+    aiProvider: failingProvider,
+    logSink: (entry) => logs.push(entry),
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+  const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+  try {
+    const res = await fetch(`${baseUrl}/api/ai/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        messages: [{ role: 'user', content: 'Crie 15 slides' }],
+        currentDeckMdx: '',
+        activeSlideIndex: 0,
+        availableLayouts: ['capa.mdl'],
+      }),
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('x-accel-buffering')).toBe('no');
+    const events = parseSseStream(await res.text());
+    const errEvent = events.find((e) => e.event === 'error');
+    expect(errEvent?.data['code']).toBe('PROVIDER_STREAM_RESET');
+    expect(String(errEvent?.data['message'] ?? '')).toContain('conexão com o provedor de IA');
+    expect(logs.some((l) => l.status === 502 && l.error_code === 'PROVIDER_STREAM_RESET')).toBe(true);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});

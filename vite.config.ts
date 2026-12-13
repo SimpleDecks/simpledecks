@@ -8,8 +8,16 @@ export default defineConfig({
       '/api': {
         target: 'http://127.0.0.1:3000',
         changeOrigin: false,
-        timeout: 0,
-        proxyTimeout: 0,
+        // No Vite 8 / http-proxy, `if (options.timeout)` ignora 0; usamos valor alto + setTimeout(0) no configure
+        timeout: 600_000,
+        proxyTimeout: 600_000,
+        configure: (proxy) => {
+          proxy.on('proxyReq', (proxyReq, req) => {
+            req.socket.setTimeout(0);
+            req.socket.setNoDelay(true);
+            proxyReq.setTimeout(0);
+          });
+        },
       },
     },
   },

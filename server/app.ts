@@ -1178,10 +1178,31 @@ export function createSimpleDeckServer(deps: AppDependencies): Server {
         res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
         res.setHeader('Cache-Control', 'no-cache, no-transform');
         res.setHeader('Connection', 'keep-alive');
+        res.setHeader('X-Accel-Buffering', 'no');
 
         req.setTimeout(0);
         res.setTimeout(0);
-        res.write(
+        req.socket?.setTimeout(0);
+        req.socket?.setNoDelay(true);
+        req.socket?.setKeepAlive(true, 15_000);
+        res.socket?.setTimeout(0);
+        res.socket?.setNoDelay(true);
+        res.socket?.setKeepAlive(true, 15_000);
+        res.flushHeaders();
+
+        const safeWriteSse = (chunk: string): boolean => {
+          if (res.writableEnded || res.destroyed) {
+            return false;
+          }
+          try {
+            res.write(chunk);
+            return true;
+          } catch {
+            return false;
+          }
+        };
+
+        safeWriteSse(
           `event: conversation\ndata: ${JSON.stringify({
             id: activeConversation.id,
             title: activeConversation.title,
@@ -1190,10 +1211,8 @@ export function createSimpleDeckServer(deps: AppDependencies): Server {
         );
 
         const sseHeartbeat = setInterval(() => {
-          if (!res.writableEnded) {
-            res.write(': keepalive\n\n');
-          }
-        }, 10_000);
+          safeWriteSse(': keepalive\n\n');
+        }, 5_000);
         sseHeartbeat.unref();
 
         const abortController = new AbortController();
@@ -1312,19 +1331,57 @@ export function createSimpleDeckServer(deps: AppDependencies): Server {
         } catch (err: unknown) {
           if (err instanceof BudgetExceededError) {
             persistAssistantTurn(`[Limite de orçamento] ${err.message}`);
-            res.write(
+            safeWriteSse(
               `event: error\ndata: ${JSON.stringify({
                 code: err.code,
                 message: err.message,
                 request_id: requestId,
               })}\n\n`,
             );
+          } else if (abortController.signal.aborted) {
+            logSink({
+              timestamp: new Date().toISOString(),
+              level: 'warn',
+              request_id: requestId,
+              method,
+              path: pathname,
+              status: 499,
+              duration_ms: Date.now() - startMs,
+              mode: config.appMode,
+              error_name: err instanceof Error ? err.name : 'AbortError',
+              error_code: 'CLIENT_DISCONNECTED',
+            });
+            persistAssistantTurn('[Geração interrompida antes da conclusão]');
           } else {
-            const safeMessage =
-              err instanceof Error && err.name === 'TimeoutError'
-                ? 'Tempo limite excedido ao aguardar o provedor de IA. Tente novamente.'
-                : err instanceof Error && err.message.startsWith('OpenRouter respondeu com status ')
-                  ? err.message
+            const errName = err instanceof Error ? err.name : 'UnknownError';
+            const rawCauseCode =
+              err instanceof Error &&
+              typeof err.cause === 'object' &&
+              err.cause !== null &&
+              typeof (err.cause as Record<string, unknown>)['code'] === 'string'
+                ? String((err.cause as Record<string, unknown>)['code'])
+                : undefined;
+            const isTimeout = errName === 'TimeoutError';
+            const isHttpErr =
+              err instanceof Error && err.message.startsWith('OpenRouter respondeu com status ');
+            const isStreamDrop =
+              err instanceof Error &&
+              /terminated|socket|reset|closed|stream|network|fetch failed/i.test(
+                `${err.message} ${rawCauseCode ?? ''}`,
+              );
+            const errorCode = isTimeout
+              ? 'PROVIDER_TIMEOUT'
+              : isHttpErr
+                ? 'PROVIDER_HTTP_ERROR'
+                : isStreamDrop
+                  ? (rawCauseCode ?? 'PROVIDER_STREAM_RESET')
+                  : (rawCauseCode ?? 'PROVIDER_ERROR');
+            const safeMessage = isTimeout
+              ? 'Tempo limite excedido ao aguardar o provedor de IA. Tente novamente.'
+              : isHttpErr
+                ? err.message
+                : isStreamDrop
+                  ? 'A conexão com o provedor de IA foi interrompida durante a geração. Tente novamente ou peça em partes menores.'
                   : 'Falha ao consultar o provedor de IA.';
             logSink({
               timestamp: new Date().toISOString(),
@@ -1335,23 +1392,24 @@ export function createSimpleDeckServer(deps: AppDependencies): Server {
               status: 502,
               duration_ms: Date.now() - startMs,
               mode: config.appMode,
+              error_name: errName,
+              error_code: errorCode,
             });
             persistAssistantTurn(`[Erro] ${safeMessage}`);
-            if (!res.writableEnded) {
-              res.write(
-                `event: error\ndata: ${JSON.stringify({
-                  message: safeMessage,
-                  request_id: requestId,
-                })}\n\n`,
-              );
-            }
+            safeWriteSse(
+              `event: error\ndata: ${JSON.stringify({
+                code: errorCode,
+                message: safeMessage,
+                request_id: requestId,
+              })}\n\n`,
+            );
           }
         } finally {
           clearInterval(sseHeartbeat);
           if (!assistantSaved) {
             persistAssistantTurn('[Geração interrompida antes da conclusão]');
           }
-          if (!res.writableEnded) {
+          if (!res.writableEnded && !res.destroyed) {
             res.end();
           }
         }
@@ -1448,6 +1506,8 @@ export function createSimpleDeckServer(deps: AppDependencies): Server {
   const server = createServer((req, res) => {
     void handleRequest(req, res);
   });
+  // Evita corte prematuro de streams SSE multi-rodada pelo timeout padrão do Node.js
+  server.requestTimeout = 0;
   if (ownsHistoryStore || ownsWorkspaceManager) {
     server.once('close', () => {
       if (ownsHistoryStore) {

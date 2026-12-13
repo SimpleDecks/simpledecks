@@ -4888,6 +4888,9 @@ async function mountStudio(root: HTMLElement): Promise<void> {
           assistantEntry.content =
             assistantEntry.content.length > 0 ? assistantEntry.content : message;
           persistAiSession();
+          if (aiServerHistoryAvailable) {
+            void refreshServerConversations(false);
+          }
           renderAIMessages();
         },
       },
