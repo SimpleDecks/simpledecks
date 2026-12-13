@@ -1,6 +1,6 @@
 [Unit]
-Description=SimpleDeck Web (Dual-Mode Slide Studio)
-After=network-online.target postgresql.service
+Description=SimpleDecks (Local-First / Stateless Slide Studio)
+After=network-online.target
 Wants=network-online.target
 
 [Service]
@@ -13,7 +13,10 @@ ExecStart=/usr/bin/node /opt/simpledeck-web/current/dist-server/server/index.js
 Restart=on-failure
 RestartSec=3
 
-# Hardening systemd (Spec 06)
+# Hardening systemd (Spec 06 / ADR-005)
+# Em APP_MODE=vps (vitrine stateless), o servidor nao grava nada em disco (:memory:).
+# Se optar por uso pessoal privado (APP_MODE=local), aponte SIMPLEDECKS_WORKSPACE_DIR
+# e ASSETS_DIR para subpastas dentro de /var/lib/simpledeck-web.
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict

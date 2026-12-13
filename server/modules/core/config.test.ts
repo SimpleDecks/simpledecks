@@ -1,24 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { ConfigValidationError, parseServerConfig } from './config.js';
 
-const VALID_VPS_ENV = {
-  APP_MODE: 'vps',
-  SESSION_SECRET: 'a'.repeat(32),
-  GOOGLE_CLIENT_ID: 'client-id-sintetico',
-  GOOGLE_CLIENT_SECRET: 'client-secret-sintetico',
-  GOOGLE_REDIRECT_URI: 'https://demo.example.org/api/auth/google/callback',
-  DATABASE_AUTH_URL: 'postgresql://simpledeck_auth:demo@127.0.0.1:5432/simpledeck',
-  DATABASE_LIBRARY_URL: 'postgresql://simpledeck_library:demo@127.0.0.1:5432/simpledeck',
-};
-
-describe('Validação fail-fast de configuração (Spec 05 / ADR-003)', () => {
-  it('sobe em APP_MODE=local sem credenciais VPS e bind padrão 127.0.0.1', () => {
+describe('Validação fail-fast de configuração (Spec 05 / ADR-003 / ADR-005)', () => {
+  it('sobe em APP_MODE=local sem credenciais externas, com bind 127.0.0.1 e paths locais padrão', () => {
     const cfg = parseServerConfig({});
     expect(cfg.appMode).toBe('local');
     expect(cfg.host).toBe('127.0.0.1');
     expect(cfg.port).toBe(3000);
     expect(cfg.aiEnabled).toBe(false);
     expect(cfg.referenceDirsPath).toBe('.local-data/reference-dirs.json');
+    expect(cfg.workspaceDir).toBe('.local-data/workspace');
+    expect(cfg.workspaceStateDbPath).toBeNull();
   });
 
   it('suporta AI_REFERENCE_DIRS_PATH customizado e :memory: em modo de teste', () => {
@@ -27,6 +19,7 @@ describe('Validação fail-fast de configuração (Spec 05 / ADR-003)', () => {
 
     const mem = parseServerConfig({ AI_HISTORY_DB_PATH: ':memory:', ASSETS_DIR: ':memory:' });
     expect(mem.referenceDirsPath).toBe(':memory:');
+    expect(mem.workspaceDir).toBe(':memory:');
   });
 
   it('ativa IA em modo local quando OPENROUTER_API_KEY está configurada (sem AI_ENABLED=false)', () => {
@@ -38,21 +31,22 @@ describe('Validação fail-fast de configuração (Spec 05 / ADR-003)', () => {
     expect(cfg.openRouterModel).toBe('deepseek/deepseek-v4.1-flash');
   });
 
-  it('recusa iniciar em APP_MODE=vps se faltarem credenciais obrigatórias ou SESSION_SECRET fraco', () => {
-    expect(() =>
-      parseServerConfig({
-        APP_MODE: 'vps',
-        SESSION_SECRET: 'curto',
-      }),
-    ).toThrow(ConfigValidationError);
+  it('recusa APP_MODE inválido ou PORT fora da faixa válida', () => {
+    expect(() => parseServerConfig({ APP_MODE: 'producao' })).toThrow(ConfigValidationError);
+    expect(() => parseServerConfig({ PORT: '0' })).toThrow(ConfigValidationError);
+    expect(() => parseServerConfig({ PORT: '99999' })).toThrow(ConfigValidationError);
   });
 
-  it('força AI_ENABLED=false por padrão na VPS mesmo se OPENROUTER_API_KEY estiver presente', () => {
+  it('sobe em APP_MODE=vps como vitrine stateless sem exigir OAuth/Postgres, forçando AI_ENABLED=false e :memory:', () => {
     const cfg = parseServerConfig({
-      ...VALID_VPS_ENV,
+      APP_MODE: 'vps',
       OPENROUTER_API_KEY: 'sk-or-sintetico-teste',
     });
     expect(cfg.appMode).toBe('vps');
     expect(cfg.aiEnabled).toBe(false);
+    expect(cfg.aiHistoryDbPath).toBe(':memory:');
+    expect(cfg.assetsDir).toBe(':memory:');
+    expect(cfg.workspaceDir).toBe(':memory:');
+    expect(cfg.referenceDirsPath).toBe(':memory:');
   });
 });

@@ -472,14 +472,6 @@ describe('P1 Visual → Texto (PPTX / PDF → .mdx + .mdl — Spec 03 §5)', () 
     const vpsServer = createSimpleDeckServer({
       config: parseServerConfig({
         APP_MODE: 'vps',
-        SESSION_SECRET: 'a'.repeat(32),
-        GOOGLE_CLIENT_ID: 'client-id-sintetico',
-        GOOGLE_CLIENT_SECRET: 'client-secret-sintetico',
-        GOOGLE_REDIRECT_URI: 'https://demo.example.org/api/auth/google/callback',
-        DATABASE_AUTH_URL: 'postgresql://simpledeck_auth:demo@127.0.0.1:5432/simpledeck',
-        DATABASE_LIBRARY_URL: 'postgresql://simpledeck_library:demo@127.0.0.1:5432/simpledeck',
-        AI_HISTORY_DB_PATH: ':memory:',
-        ASSETS_DIR: ':memory:',
       }),
       logSink: () => {},
     });

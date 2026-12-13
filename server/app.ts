@@ -39,15 +39,6 @@ import {
   validateAssetMagicBytes,
 } from './modules/assets/magic-bytes.js';
 import { createAssetStore, type AssetStore } from './modules/assets/store.js';
-import {
-  buildClearedSessionCookie,
-  buildGoogleAuthorizeUrl,
-  generatePkcePair,
-  generateStateToken,
-  InMemorySessionStore,
-  parseCookieHeader,
-  SESSION_COOKIE_NAME,
-} from './modules/auth/oauth.js';
 import type { ServerConfig } from './modules/core/config.js';
 import {
   applySecurityHeaders,
@@ -60,10 +51,6 @@ import {
   type LogSink,
 } from './modules/core/http.js';
 import { resolveSafeStaticFile } from './modules/core/static.js';
-import {
-  InMemoryLibraryStore,
-  RevisionConflictError,
-} from './modules/library/store.js';
 import { MetricsRegistry } from './modules/observability/metrics.js';
 import {
   LocalWorkspaceManager,
@@ -82,8 +69,6 @@ export interface AppDependencies {
   readonly mediaGateway?: AIMediaGateway;
   readonly referenceDirs?: ReferenceDirectoryManager;
   readonly externalDeckStore?: ExternalDeckStore;
-  readonly libraryStore?: InMemoryLibraryStore;
-  readonly sessionStore?: InMemorySessionStore;
   readonly metrics?: MetricsRegistry;
   readonly logSink?: LogSink;
   readonly readinessCheck?: () => Promise<boolean>;
@@ -127,8 +112,6 @@ function resolveAiProvider(config: ServerConfig, injected?: AIProvider): AIProvi
 export function createSimpleDeckServer(deps: AppDependencies): Server {
   const { config } = deps;
   const aiProvider = resolveAiProvider(config, deps.aiProvider);
-  const library = deps.libraryStore ?? new InMemoryLibraryStore();
-  const sessions = deps.sessionStore ?? new InMemorySessionStore();
   const metrics = deps.metrics ?? new MetricsRegistry();
   const logSink = deps.logSink ?? defaultLogSink;
   const aiRateLimiter = new SlidingWindowRateLimiter(20, 60_000);
@@ -163,16 +146,8 @@ export function createSimpleDeckServer(deps: AppDependencies): Server {
   const staticDistDir = deps.staticDistDir ?? resolve(process.cwd(), 'dist');
   const staticLandingDir = deps.staticLandingDir ?? resolve(process.cwd(), 'landing');
 
-  function resolveOwnerId(req: IncomingMessage): string | null {
-    if (config.appMode === 'local') {
-      return 'local-user';
-    }
-    const cookies = parseCookieHeader(req.headers.cookie);
-    const sid = cookies[SESSION_COOKIE_NAME];
-    if (!sid) {
-      return null;
-    }
-    return sessions.get(sid)?.user.id ?? null;
+  function resolveOwnerId(): string | null {
+    return config.appMode === 'local' ? 'local-user' : null;
   }
 
   async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -233,88 +208,6 @@ export function createSimpleDeckServer(deps: AppDependencies): Server {
         res.statusCode = 200;
         res.setHeader('Content-Type', 'text/plain; version=0.0.4; charset=utf-8');
         res.end(metrics.formatPrometheus());
-        return;
-      }
-
-      // ----------------------------------------------------------------------
-      // Auth Module (Google OAuth PKCE na VPS / single-user local)
-      // ----------------------------------------------------------------------
-      if (method === 'GET' && pathname === '/api/auth/session') {
-        if (config.appMode === 'local') {
-          sendJson(
-            res,
-            200,
-            {
-              mode: 'local',
-              authenticated: true,
-              user: { id: 'local-user', displayName: 'Local', email: null },
-            },
-            requestId,
-          );
-          return;
-        }
-        const cookies = parseCookieHeader(req.headers.cookie);
-        const sid = cookies[SESSION_COOKIE_NAME];
-        const session = sid ? sessions.get(sid) : null;
-        sendJson(
-          res,
-          200,
-          {
-            mode: 'vps',
-            authenticated: session !== null,
-            user: session?.user ?? null,
-          },
-          requestId,
-        );
-        return;
-      }
-
-      if (method === 'GET' && pathname === '/api/auth/google/start') {
-        if (
-          config.appMode !== 'vps' ||
-          !config.googleClientId ||
-          !config.googleRedirectUri
-        ) {
-          sendJson(
-            res,
-            400,
-            {
-              error: 'OAUTH_NOT_CONFIGURED',
-              message: 'Google OAuth só está ativo em APP_MODE=vps.',
-              request_id: requestId,
-            },
-            requestId,
-          );
-          return;
-        }
-        const pkce = generatePkcePair();
-        const state = generateStateToken();
-        const authorizeUrl = buildGoogleAuthorizeUrl({
-          clientId: config.googleClientId,
-          redirectUri: config.googleRedirectUri,
-          state,
-          codeChallenge: pkce.codeChallenge,
-        });
-        sendJson(
-          res,
-          200,
-          { authorizeUrl, state, codeChallengeMethod: pkce.method },
-          requestId,
-        );
-        return;
-      }
-
-      if (method === 'POST' && pathname === '/api/auth/logout') {
-        const cookies = parseCookieHeader(req.headers.cookie);
-        const sid = cookies[SESSION_COOKIE_NAME];
-        if (sid) {
-          sessions.delete(sid);
-        }
-        res.setHeader(
-          'Set-Cookie',
-          buildClearedSessionCookie(config.appPublicUrl.startsWith('https://')),
-        );
-        sendJson(res, 200, { ok: true }, requestId);
         return;
       }
 
@@ -425,112 +318,17 @@ export function createSimpleDeckServer(deps: AppDependencies): Server {
       }
 
       // ----------------------------------------------------------------------
-      // Library Module (Templates públicos + Decks com concorrência otimista)
-      // ----------------------------------------------------------------------
-      if (method === 'GET' && pathname === '/api/library/templates') {
-        sendJson(
-          res,
-          200,
-          {
-            templates: library.listTemplates(),
-            layouts: library.listBuiltinLayouts(),
-          },
-          requestId,
-        );
-        return;
-      }
-
-      if (pathname === '/api/library/decks' && method === 'GET') {
-        const ownerId = resolveOwnerId(req);
-        if (!ownerId) {
-          sendJson(res, 401, { error: 'UNAUTHORIZED', request_id: requestId }, requestId);
-          return;
-        }
-        sendJson(res, 200, { decks: library.listDecksByOwner(ownerId) }, requestId);
-        return;
-      }
-
-      if (pathname === '/api/library/decks' && method === 'POST') {
-        const ownerId = resolveOwnerId(req);
-        if (!ownerId) {
-          sendJson(res, 401, { error: 'UNAUTHORIZED', request_id: requestId }, requestId);
-          return;
-        }
-        const body = (await readJsonBody(req)) as Record<string, unknown>;
-        if (
-          typeof body['title'] !== 'string' ||
-          typeof body['mdxContent'] !== 'string' ||
-          body['title'].trim().length === 0
-        ) {
-          metrics.recordValidationError();
-          sendJson(
-            res,
-            400,
-            { error: 'INVALID_DECK_PAYLOAD', request_id: requestId },
-            requestId,
-          );
-          return;
-        }
-        const created = library.createDeck({
-          ownerId,
-          folderName: typeof body['folderName'] === 'string' ? body['folderName'] : 'default',
-          slug: typeof body['slug'] === 'string' ? body['slug'] : 'deck',
-          title: body['title'].trim(),
-          defaultLayout:
-            typeof body['defaultLayout'] === 'string' ? body['defaultLayout'] : 'default.mdl',
-          mdxContent: body['mdxContent'],
-        });
-        sendJson(res, 201, { deck: created }, requestId);
-        return;
-      }
-
-      const deckIdMatch = /^\/api\/library\/decks\/([A-Za-z0-9-]+)$/.exec(pathname);
-      if (deckIdMatch && method === 'PUT') {
-        const ownerId = resolveOwnerId(req);
-        if (!ownerId) {
-          sendJson(res, 401, { error: 'UNAUTHORIZED', request_id: requestId }, requestId);
-          return;
-        }
-        const deckId = deckIdMatch[1] ?? '';
-        const body = (await readJsonBody(req)) as Record<string, unknown>;
-        if (
-          typeof body['expectedRevision'] !== 'number' ||
-          typeof body['mdxContent'] !== 'string'
-        ) {
-          metrics.recordValidationError();
-          sendJson(
-            res,
-            400,
-            { error: 'INVALID_UPDATE_PAYLOAD', request_id: requestId },
-            requestId,
-          );
-          return;
-        }
-        const updated = library.updateDeck({
-          ownerId,
-          deckId,
-          expectedRevision: body['expectedRevision'],
-          mdxContent: body['mdxContent'],
-          ...(typeof body['title'] === 'string' ? { title: body['title'] } : {}),
-          ...(typeof body['defaultLayout'] === 'string'
-            ? { defaultLayout: body['defaultLayout'] }
-            : {}),
-        });
-        if (!updated) {
-          sendJson(res, 404, { error: 'DECK_NOT_FOUND', request_id: requestId }, requestId);
-          return;
-        }
-        sendJson(res, 200, { deck: updated }, requestId);
-        return;
-      }
-
-      // ----------------------------------------------------------------------
-      // Assets Module (Validação obrigatória por Magic Bytes)
+      // Assets Module (Validação obrigatória por Magic Bytes — Local Only)
       // ----------------------------------------------------------------------
       if (method === 'POST' && pathname === '/api/assets/validate') {
-        const ownerId = resolveOwnerId(req);
+        const ownerId = resolveOwnerId();
         if (!ownerId) {
-          sendJson(res, 401, { error: 'UNAUTHORIZED', request_id: requestId }, requestId);
+          sendJson(
+            res,
+            403,
+            { error: 'LOCAL_ONLY_IN_PUBLIC_MODE', request_id: requestId },
+            requestId,
+          );
           return;
         }
         const bytes = await readRawBody(req, MAX_ASSET_BYTES);
@@ -564,9 +362,14 @@ export function createSimpleDeckServer(deps: AppDependencies): Server {
       }
 
       if (method === 'GET' && pathname === '/api/assets') {
-        const ownerId = resolveOwnerId(req);
+        const ownerId = resolveOwnerId();
         if (!ownerId) {
-          sendJson(res, 401, { error: 'UNAUTHORIZED', request_id: requestId }, requestId);
+          sendJson(
+            res,
+            403,
+            { error: 'LOCAL_ONLY_IN_PUBLIC_MODE', request_id: requestId },
+            requestId,
+          );
           return;
         }
         sendJson(res, 200, { assets: assetStore.list() }, requestId);
@@ -574,9 +377,14 @@ export function createSimpleDeckServer(deps: AppDependencies): Server {
       }
 
       if (method === 'POST' && pathname === '/api/assets/upload') {
-        const ownerId = resolveOwnerId(req);
+        const ownerId = resolveOwnerId();
         if (!ownerId) {
-          sendJson(res, 401, { error: 'UNAUTHORIZED', request_id: requestId }, requestId);
+          sendJson(
+            res,
+            403,
+            { error: 'LOCAL_ONLY_IN_PUBLIC_MODE', request_id: requestId },
+            requestId,
+          );
           return;
         }
         const bytes = await readRawBody(req, MAX_ASSET_BYTES);
@@ -777,9 +585,14 @@ export function createSimpleDeckServer(deps: AppDependencies): Server {
           );
           return;
         }
-        const ownerId = resolveOwnerId(req);
+        const ownerId = resolveOwnerId();
         if (!ownerId) {
-          sendJson(res, 401, { error: 'UNAUTHORIZED', request_id: requestId }, requestId);
+          sendJson(
+            res,
+            403,
+            { error: 'LOCAL_ONLY_IN_PUBLIC_MODE', request_id: requestId },
+            requestId,
+          );
           return;
         }
         sendJson(
@@ -806,9 +619,14 @@ export function createSimpleDeckServer(deps: AppDependencies): Server {
           );
           return;
         }
-        const ownerId = resolveOwnerId(req);
+        const ownerId = resolveOwnerId();
         if (!ownerId) {
-          sendJson(res, 401, { error: 'UNAUTHORIZED', request_id: requestId }, requestId);
+          sendJson(
+            res,
+            403,
+            { error: 'LOCAL_ONLY_IN_PUBLIC_MODE', request_id: requestId },
+            requestId,
+          );
           return;
         }
         const bytes = await readRawBody(req, MAX_EXTERNAL_DECK_BYTES);
@@ -861,9 +679,14 @@ export function createSimpleDeckServer(deps: AppDependencies): Server {
           );
           return;
         }
-        const ownerId = resolveOwnerId(req);
+        const ownerId = resolveOwnerId();
         if (!ownerId) {
-          sendJson(res, 401, { error: 'UNAUTHORIZED', request_id: requestId }, requestId);
+          sendJson(
+            res,
+            403,
+            { error: 'LOCAL_ONLY_IN_PUBLIC_MODE', request_id: requestId },
+            requestId,
+          );
           return;
         }
         const target = decodeURIComponent(extDeckConvertMatch[1] ?? '');
@@ -920,9 +743,14 @@ export function createSimpleDeckServer(deps: AppDependencies): Server {
           );
           return;
         }
-        const ownerId = resolveOwnerId(req);
+        const ownerId = resolveOwnerId();
         if (!ownerId) {
-          sendJson(res, 401, { error: 'UNAUTHORIZED', request_id: requestId }, requestId);
+          sendJson(
+            res,
+            403,
+            { error: 'LOCAL_ONLY_IN_PUBLIC_MODE', request_id: requestId },
+            requestId,
+          );
           return;
         }
         const target = decodeURIComponent(extDeckMatch[1] ?? '');
@@ -950,9 +778,14 @@ export function createSimpleDeckServer(deps: AppDependencies): Server {
       }
 
       if (method === 'GET' && pathname === '/api/ai/conversations') {
-        const ownerId = resolveOwnerId(req);
+        const ownerId = resolveOwnerId();
         if (!ownerId) {
-          sendJson(res, 401, { error: 'UNAUTHORIZED', request_id: requestId }, requestId);
+          sendJson(
+            res,
+            403,
+            { error: 'LOCAL_ONLY_IN_PUBLIC_MODE', request_id: requestId },
+            requestId,
+          );
           return;
         }
         const archived = parsedUrl.searchParams.get('archived') === 'true';
@@ -963,9 +796,14 @@ export function createSimpleDeckServer(deps: AppDependencies): Server {
       }
 
       if (method === 'POST' && pathname === '/api/ai/conversations') {
-        const ownerId = resolveOwnerId(req);
+        const ownerId = resolveOwnerId();
         if (!ownerId) {
-          sendJson(res, 401, { error: 'UNAUTHORIZED', request_id: requestId }, requestId);
+          sendJson(
+            res,
+            403,
+            { error: 'LOCAL_ONLY_IN_PUBLIC_MODE', request_id: requestId },
+            requestId,
+          );
           return;
         }
         const body = (await readJsonBody(req, 32 * 1024)) as Record<string, unknown>;
@@ -979,9 +817,14 @@ export function createSimpleDeckServer(deps: AppDependencies): Server {
 
       const convMatch = /^\/api\/ai\/conversations\/([A-Za-z0-9-]+)$/.exec(pathname);
       if (convMatch && method === 'GET') {
-        const ownerId = resolveOwnerId(req);
+        const ownerId = resolveOwnerId();
         if (!ownerId) {
-          sendJson(res, 401, { error: 'UNAUTHORIZED', request_id: requestId }, requestId);
+          sendJson(
+            res,
+            403,
+            { error: 'LOCAL_ONLY_IN_PUBLIC_MODE', request_id: requestId },
+            requestId,
+          );
           return;
         }
         const convId = convMatch[1] ?? '';
@@ -992,9 +835,14 @@ export function createSimpleDeckServer(deps: AppDependencies): Server {
       }
 
       if (convMatch && method === 'PATCH') {
-        const ownerId = resolveOwnerId(req);
+        const ownerId = resolveOwnerId();
         if (!ownerId) {
-          sendJson(res, 401, { error: 'UNAUTHORIZED', request_id: requestId }, requestId);
+          sendJson(
+            res,
+            403,
+            { error: 'LOCAL_ONLY_IN_PUBLIC_MODE', request_id: requestId },
+            requestId,
+          );
           return;
         }
         const convId = convMatch[1] ?? '';
@@ -1026,9 +874,14 @@ export function createSimpleDeckServer(deps: AppDependencies): Server {
           return;
         }
 
-        const ownerId = resolveOwnerId(req);
+        const ownerId = resolveOwnerId();
         if (!ownerId) {
-          sendJson(res, 401, { error: 'UNAUTHORIZED', request_id: requestId }, requestId);
+          sendJson(
+            res,
+            403,
+            { error: 'LOCAL_ONLY_IN_PUBLIC_MODE', request_id: requestId },
+            requestId,
+          );
           return;
         }
 
@@ -1456,21 +1309,6 @@ export function createSimpleDeckServer(deps: AppDependencies): Server {
           res,
           409,
           { error: 'CONVERSATION_FULL', message: error.message, request_id: requestId },
-          requestId,
-        );
-        return;
-      }
-      if (error instanceof RevisionConflictError) {
-        sendJson(
-          res,
-          409,
-          {
-            error: 'REVISION_CONFLICT',
-            expectedRevision: error.expectedRevision,
-            currentRevision: error.currentRevision,
-            message: error.message,
-            request_id: requestId,
-          },
           requestId,
         );
         return;
