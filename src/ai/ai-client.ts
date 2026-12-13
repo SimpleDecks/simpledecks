@@ -505,13 +505,31 @@ function parseStructuredProposal(raw: Record<string, unknown>): AIProposal | nul
   };
 }
 
+export function formatAIStreamTransportError(err: unknown): string {
+  if (!(err instanceof Error)) {
+    return 'Servidor local da IA indisponível. Execute npm run start:local.';
+  }
+  const raw = err.message.trim();
+  if (
+    /error in input stream|network error|failed to fetch|load failed|body stream|incomplete chunked|econnreset|terminated/i.test(
+      raw,
+    )
+  ) {
+    return 'A conexão de streaming com o servidor local foi interrompida durante a geração. Verifique se o servidor segue ativo e tente novamente (ou peça em etapas menores).';
+  }
+  return raw.length > 0
+    ? raw
+    : 'Servidor local da IA indisponível. Execute npm run start:local.';
+}
+
 export async function streamAIChat(
   payload: AIChatRequestPayload,
   callbacks: AIStreamCallbacks,
   signal?: AbortSignal,
+  fetchImpl: typeof fetch = fetch,
 ): Promise<void> {
   try {
-    const response = await fetch('/api/ai/chat', {
+    const response = await fetchImpl('/api/ai/chat', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -657,10 +675,6 @@ export async function streamAIChat(
       callbacks.onDone();
       return;
     }
-    const msg =
-      err instanceof Error
-        ? err.message
-        : 'Servidor local da IA indisponível. Execute npm run start:local.';
-    callbacks.onError(msg, 'BACKEND_UNAVAILABLE');
+    callbacks.onError(formatAIStreamTransportError(err), 'STREAM_INTERRUPTED');
   }
 }

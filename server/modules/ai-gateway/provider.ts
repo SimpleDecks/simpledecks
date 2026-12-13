@@ -300,6 +300,7 @@ export class OpenRouterProvider implements AIProvider, AITurnProvider {
   private readonly appPublicUrl: string;
   private readonly timeoutMs: number;
   private readonly fetchImpl: typeof fetch;
+  private readonly retryBaseDelayMs: number;
 
   constructor(options: {
     readonly apiKey: string;
@@ -307,17 +308,41 @@ export class OpenRouterProvider implements AIProvider, AITurnProvider {
     readonly appPublicUrl: string;
     readonly timeoutMs: number;
     readonly fetchImpl?: typeof fetch;
+    readonly retryBaseDelayMs?: number;
   }) {
     this.apiKey = options.apiKey;
     this.model = options.model;
     this.appPublicUrl = options.appPublicUrl;
     this.timeoutMs = options.timeoutMs;
     this.fetchImpl = options.fetchImpl ?? fetch;
+    this.retryBaseDelayMs = options.retryBaseDelayMs ?? 600;
+  }
+
+  private async waitRetryBackoff(attempt: number, signal?: AbortSignal): Promise<void> {
+    const delayMs = this.retryBaseDelayMs * attempt;
+    if (delayMs <= 0) {
+      return;
+    }
+    await new Promise<void>((resolveDelay, rejectDelay) => {
+      if (signal?.aborted) {
+        rejectDelay(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+        return;
+      }
+      const onAbort = (): void => {
+        clearTimeout(timer);
+        rejectDelay(signal?.reason ?? new DOMException('Aborted', 'AbortError'));
+      };
+      const timer = setTimeout(() => {
+        signal?.removeEventListener('abort', onAbort);
+        resolveDelay();
+      }, delayMs);
+      signal?.addEventListener('abort', onAbort, { once: true });
+    });
   }
 
   public async *streamTurn(request: ProviderTurnRequest): AsyncIterable<ProviderTurnEvent> {
     const body = buildOpenRouterRequestBody(this.model, request);
-    const maxAttempts = 2;
+    const maxAttempts = 3;
 
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
       const timeoutSignal = AbortSignal.timeout(this.timeoutMs);
@@ -343,6 +368,7 @@ export class OpenRouterProvider implements AIProvider, AITurnProvider {
         if (!response.ok || !response.body) {
           const isRetryableHttp = response.status === 429 || response.status >= 500;
           if (isRetryableHttp && attempt < maxAttempts && !request.signal?.aborted) {
+            await this.waitRetryBackoff(attempt, request.signal);
             continue;
           }
           throw new Error(`OpenRouter respondeu com status ${response.status}.`);
@@ -469,6 +495,7 @@ export class OpenRouterProvider implements AIProvider, AITurnProvider {
           !emittedVisibleToken &&
           !isDefinitiveClientErr
         ) {
+          await this.waitRetryBackoff(attempt, request.signal);
           continue;
         }
         throw err;

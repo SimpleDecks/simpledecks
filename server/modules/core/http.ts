@@ -40,6 +40,8 @@ export interface StructuredLogEntry {
   readonly status: number;
   readonly duration_ms: number;
   readonly mode: AppMode;
+  readonly error_name?: string;
+  readonly error_code?: string;
 }
 
 export type LogSink = (entry: StructuredLogEntry) => void;
