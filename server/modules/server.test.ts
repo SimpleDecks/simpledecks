@@ -5,11 +5,10 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { BUILTIN_LAYOUT_SOURCES } from '../../src/domain/index.js';
 import { createSimpleDeckServer } from '../app.js';
-import { buildSessionCookie, generatePkcePair, InMemorySessionStore } from './auth/oauth.js';
 import { parseServerConfig } from './core/config.js';
 import type { StructuredLogEntry } from './core/http.js';
 
-describe('Backend Modular — Observabilidade, Segurança, Auth PKCE e Library (Spec 05 / 06)', () => {
+describe('Backend Modular — Observabilidade, Segurança, Workspace Modelo 3 e VPS Stateless (Spec 05 / 06)', () => {
   const servers: Array<ReturnType<typeof createSimpleDeckServer>> = [];
   const tempDirs: string[] = [];
 
@@ -70,43 +69,15 @@ describe('Backend Modular — Observabilidade, Segurança, Auth PKCE e Library (
     });
   });
 
-  it('retorna 503 em /readyz quando a checagem de banco falha', async () => {
+  it('retorna 503 em /readyz quando a checagem de prontidão falha', async () => {
     const baseUrl = await startLocalServer([], async () => false);
     const ready = await fetch(`${baseUrl}/readyz`);
     expect(ready.status).toBe(503);
   });
 
-  it('aplica concorrência otimista (409 Conflict) na biblioteca e valida magic bytes no upload', async () => {
+  it('valida magic bytes no upload de assets (rejeitando arquivo malicioso com 415)', async () => {
     const baseUrl = await startLocalServer([]);
 
-    const createRes = await fetch(`${baseUrl}/api/library/decks`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        title: 'Deck Otimista',
-        mdxContent: '# v1',
-      }),
-    });
-    expect(createRes.status).toBe(201);
-    const created = (await createRes.json()) as { deck: { id: string; revision: number } };
-    expect(created.deck.revision).toBe(1);
-
-    const okUpdate = await fetch(`${baseUrl}/api/library/decks/${created.deck.id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ expectedRevision: 1, mdxContent: '# v2' }),
-    });
-    expect(okUpdate.status).toBe(200);
-
-    // Tentativa com revisão antiga 1 deve retornar 409 Conflict
-    const conflict = await fetch(`${baseUrl}/api/library/decks/${created.deck.id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ expectedRevision: 1, mdxContent: '# sobrescrita' }),
-    });
-    expect(conflict.status).toBe(409);
-
-    // Upload de arquivo malicioso renomeado para .png deve ser rejeitado (415)
     const badAsset = await fetch(`${baseUrl}/api/assets/validate`, {
       method: 'POST',
       body: '<html><script>alert(1)</script></html>',
@@ -114,26 +85,7 @@ describe('Backend Modular — Observabilidade, Segurança, Auth PKCE e Library (
     expect(badAsset.status).toBe(415);
   });
 
-  it('gera par PKCE S256, cookies HttpOnly+SameSite+Secure e rotaciona sessão no login', () => {
-    const pkce = generatePkcePair();
-    expect(pkce.method).toBe('S256');
-    expect(pkce.codeVerifier.length).toBeGreaterThanOrEqual(40);
-    expect(pkce.codeChallenge).not.toBe(pkce.codeVerifier);
-
-    const cookie = buildSessionCookie('sid-123', { secure: true, maxAgeSeconds: 3600 });
-    expect(cookie).toContain('HttpOnly');
-    expect(cookie).toContain('SameSite=Lax');
-    expect(cookie).toContain('Secure');
-
-    const store = new InMemorySessionStore();
-    const s1 = store.create({ id: 'u1', displayName: 'Demo', email: null });
-    const s2 = store.rotate(s1.id, s1.user);
-    expect(s2.id).not.toBe(s1.id);
-    expect(store.get(s1.id)).toBeNull();
-    expect(store.get(s2.id)?.user.id).toBe('u1');
-  });
-
-  it('expõe GET/PUT /api/workspace gravando arquivos reais + SQLite no modo local e bloqueando escrita (403) na VPS', async () => {
+  it('expõe GET/PUT /api/workspace e troca de pasta em modo local e bloqueia escrita (403) na VPS stateless', async () => {
     const tempRoot = mkdtempSync(join(tmpdir(), 'sd-server-workspace-'));
     tempDirs.push(tempRoot);
     const workspaceDir = join(tempRoot, 'workspace');
@@ -235,18 +187,8 @@ describe('Backend Modular — Observabilidade, Segurança, Auth PKCE e Library (
     });
     expect(badSwitch.status).toBe(400);
 
-    // Modo VPS: leitura retorna browser-only, PUT e POST /location bloqueiam com 403
-    const vpsConfig = parseServerConfig({
-      APP_MODE: 'vps',
-      SESSION_SECRET: 's'.repeat(40),
-      GOOGLE_CLIENT_ID: 'demo-client',
-      GOOGLE_CLIENT_SECRET: 'demo-secret',
-      GOOGLE_REDIRECT_URI: 'https://demo.exemplo/cb',
-      DATABASE_AUTH_URL: 'postgresql://a:b@127.0.0.1:5432/db',
-      DATABASE_LIBRARY_URL: 'postgresql://a:b@127.0.0.1:5432/db',
-      AI_HISTORY_DB_PATH: ':memory:',
-      ASSETS_DIR: ':memory:',
-    });
+    // Modo VPS stateless: sobe apenas com APP_MODE=vps, bloqueia escrita em disco e uploads com 403
+    const vpsConfig = parseServerConfig({ APP_MODE: 'vps' });
     const vpsServer = createSimpleDeckServer({ config: vpsConfig, logSink: () => undefined });
     servers.push(vpsServer);
     await new Promise<void>((resolve) => vpsServer.listen(0, '127.0.0.1', () => resolve()));
@@ -270,5 +212,14 @@ describe('Backend Modular — Observabilidade, Segurança, Auth PKCE e Library (
       body: JSON.stringify({ path: nextWorkspaceDir }),
     });
     expect(vpsSwitch.status).toBe(403);
+
+    const vpsAssetUpload = await fetch(`${vpsUrl}/api/assets/upload?name=x.png`, {
+      method: 'POST',
+      body: new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
+    });
+    expect(vpsAssetUpload.status).toBe(403);
+
+    const vpsConvList = await fetch(`${vpsUrl}/api/ai/conversations`);
+    expect(vpsConvList.status).toBe(403);
   });
 });
