@@ -895,6 +895,59 @@ body {
   gap: 6px;
 }
 
+.sd-about-lead {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text);
+  font-weight: 500;
+}
+
+.sd-about-copy {
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.sd-about-highlights li {
+  line-height: 1.48;
+  color: var(--muted);
+}
+
+.sd-about-highlights strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.sd-about-guide-card {
+  margin-top: 6px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sd-about-guide-link {
+  color: var(--amber);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-decoration: none;
+  align-self: flex-start;
+}
+
+.sd-about-guide-link:hover,
+.sd-about-guide-link:focus-visible {
+  text-decoration: underline;
+  outline: none;
+}
+
+.sd-about-guide-hint {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
 @media (max-width: 900px) {
   .sd-topbar-menu {
     display: none;

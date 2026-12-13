@@ -134,6 +134,7 @@ import {
   type WorkspaceSnapshot,
 } from './storage/workspace-ops.js';
 import { createCodeEditorSurface } from './ui/code-editor-surface.js';
+import { createAboutModalNodes } from './ui/about-modal.js';
 import { createIcon, createSimpleDecksLogo } from './ui/icons.js';
 import {
   createInitialShellState,
@@ -314,34 +315,8 @@ async function mountStudio(root: HTMLElement): Promise<void> {
 
   function openDocsModal(): void {
     const m = getMessages(workspace.locale);
-    if (workspace.locale === 'en') {
-      openInfoModal(
-        m.docsModalTitle,
-        [
-          'SimpleDeck Web is an LLM-first presentation studio built on plain-text Markdown (.mdx), ASCII LSD grids (.mdl), and Mermaid diagrams.',
-          'Your projects live in pinned folders in the left explorer (VS Code / Obsidian style) and are persisted locally with zero vendor lock-in.',
-        ],
-        [
-          'Top bar: full menu for projects, live editor, default layout, presentation (F5), export, and PT/EN language switch.',
-          'Left explorer: switches between Presentations (.mdx) and Layouts (.mdl), with collapsible icon rail and resizable vertical divider.',
-          'Bottom center-right bar: AI studio prompt bar (OpenRouter + DeepSeek in local mode; disabled by default on public VPS) and quick help (?).',
-        ],
-      );
-      return;
-    }
-
-    openInfoModal(
-      m.docsModalTitle,
-      [
-        'O SimpleDeck Web é um estúdio LLM-first de apresentações baseado em arquivos texto puro (.mdx), grades visuais LSD (.mdl) e diagramas Mermaid.',
-        'Os seus projetos ficam em pastas fixadas no navegador lateral esquerdo (estilo VS Code / Obsidian), salvos localmente sem vendor lock-in.',
-      ],
-      [
-        'Barra superior: menu completo de projetos, editor ao vivo, layout padrão, apresentação (F5), exportação e idioma PT/EN.',
-        'Barra lateral esquerda: alterna entre Apresentações (.mdx) e Layouts (.mdl), com colapso em rail fina e divisória vertical redimensionável.',
-        'Barra inferior centro-direita: interação com IA (OpenRouter + DeepSeek no modo local; desabilitada por padrão na VPS pública) e ajuda rápida (?).',
-      ],
-    );
+    openCustomModal(m.docsModalTitle, createAboutModalNodes(workspace.locale));
+    modalCloseBtn.focus();
   }
 
   function openHelpModal(): void {
@@ -350,13 +325,13 @@ async function mountStudio(root: HTMLElement): Promise<void> {
       openInfoModal(
         m.helpModalTitle,
         [
-          'Use the Editor button in the top bar to edit .mdx and .mdl live with Undo/Redo and linter diagnostics.',
+          'Use the .mdx Editor tab on the left and the .mdl Editor tab on the right to edit live with Undo/Redo, Click-to-Source sync, and linter diagnostics.',
         ],
         [
           'Fullscreen presentation: click Present or press F5.',
           'Slide shortcuts: Arrow keys, Space, PageUp/PageDown, or hjkl; Esc/q to exit; ? for quick overlay.',
-          '.mdx format: separate slides with ---, target quads with :: <id>, bind default_layout in YAML frontmatter.',
-          'Resize explorer: drag the vertical divider (locked when collapsed).',
+          '.mdx format: separate slides with ---, target quads with :: <id>, bind default_layout and palette in YAML frontmatter.',
+          'Resize sidebars: drag the left or right vertical divider (locked when collapsed).',
         ],
       );
       return;
@@ -365,13 +340,13 @@ async function mountStudio(root: HTMLElement): Promise<void> {
     openInfoModal(
       m.helpModalTitle,
       [
-        'Use o botão Editor na barra superior para editar .mdx e .mdl ao vivo com Desfazer/Refazer e diagnósticos do linter.',
+        'Use a aba Editor .mdx na barra esquerda e a aba Editor .mdl na barra direita para editar ao vivo com Desfazer/Refazer, Click-to-Source e diagnósticos do linter.',
       ],
       [
         'Apresentar em Tela Cheia: clique em Apresentar ou pressione F5.',
         'Navegação na apresentação: setas, Espaço, PageUp/PageDown ou hjkl; sair com Esc ou q; atalhos com ?.',
-        'Formato .mdx: slides separados por ---, blocos por :: <id> e default_layout no frontmatter YAML.',
-        'Redimensionamento: arraste a linha vertical entre a barra lateral e o palco (desabilitado quando colapsado).',
+        'Formato .mdx: slides separados por ---, blocos por :: <id>, default_layout e palette no frontmatter YAML.',
+        'Redimensionamento: arraste as divisórias verticais esquerda ou direita (bloqueadas quando recolhidas).',
       ],
     );
   }
