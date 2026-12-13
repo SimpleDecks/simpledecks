@@ -42,7 +42,7 @@
     "verify": "bash scripts/verify.sh"
   },
   "devDependencies": {
-    "@types/node": "^22.14.0",
+    "@types/node": "^26.6.12",
     "eslint": "^10.16.0",
     "globals": "^16.0.0",
     "happy-dom": "^21.0.4",
