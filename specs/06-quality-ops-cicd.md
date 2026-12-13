@@ -1,6 +1,6 @@
 # Spec 06 — Qualidade, Segurança, Operação, Monitoramento, Continuidade & CI/CD
 
-> **Status:** Aprovada (v1.0)  
+> **Status:** Aprovada (v2.0 — alinhada ao ADR-005)  
 > **Módulos alvo:** `scripts/`, `.github/workflows/`, `deploy/`, `docs/operacao/`
 
 ---
@@ -8,54 +8,42 @@
 ## 1. Gate Único de Verificação (`scripts/verify.sh`)
 
 Tanto no computador local quanto no GitHub Actions, **um único script** executa todas as verificações em ordem fail-fast:
-1. **Typecheck & Lint:** `tsc --noEmit` (frontend e backend) + linter.
-2. **Build:** `vite build` + verificação de artefatos obrigatórios (`dist/index.html`, `landing/`).
+1. **Scripts de Deploy:** `bash -n` em todos os scripts de `scripts/` e `deploy/`.
+2. **Typecheck & Lint:** `tsc --noEmit` (frontend e backend) + ESLint.
 3. **Testes Automatizados (`vitest`):**
-   - Domínio (`.mdx` v2, LSD v2.1, linter, contrato JSON).
-   - Renderização e exportação (`.pptx`, round-trip `.simpledeck.zip`).
-   - Backend modular (com `MockAIProvider` e mock/PostgreSQL efêmero).
+   - Domínio (`.mdx` v2, LSD v2.1, paletas, fitting, remapeamento, linter, contrato JSON).
+   - Renderização e exportação (`.pptx`, PDF, round-trip `.simpledeck.zip`).
+   - Backend modular (`LocalWorkspaceStore`, `LocalWorkspaceManager`, `assets`, `ai-gateway` com `MockAIProvider`, `observability`).
    - **Guarda anti-XSS:** `no-innerhtml.test.ts`.
    - **Guarda anti-rede:** nenhum teste pode fazer chamadas externas reais.
-4. **Segurança & Privacidade:**
+4. **Build:** `vite build` + `build:server` + verificação de artefatos obrigatórios (`dist/index.html`, `dist-server/server/index.js`, `landing/index.html`) + smoke de importação ESM Node 22.
+5. **Segurança & Privacidade:**
    - `gitleaks` (versão e SHA-256 fixados no CI) varrendo histórico e working tree.
-   - Verificação de ausência de termos/dados pessoais ou e-mails não-`noreply` em commits.
-5. **Banco de Dados (quando Postgres disponível / no CI):**
-   - Aplicação de todas as migrações em banco limpo + `server/db/check-isolation.sql` + smoke test de boot com runtime roles.
-6. **Scripts de Deploy:** `bash -n` em todos os scripts de `scripts/` e `deploy/`.
+   - Guarda anti-`.env`, guarda anti-`interno/`, ausência de caminhos absolutos de máquina e e-mails `noreply` em commits.
 
 ---
 
 ## 2. CI/CD (GitHub Actions)
 
-### 2.1 `ci.yml` (em todo PR e push em `main`)
-- Todas as GitHub Actions com **commit SHA completo pinado** (supply-chain hardening, padrão Karu-Live).
-- Serviço `postgres:18` efêmero com healthcheck.
+### 2.1 `ci.yml` (em todo PR, push em `main` e cron semanal)
+- Todas as GitHub Actions com **commit SHA completo pinado** (supply-chain hardening).
+- Executa `Verify (Local = CI)` (`scripts/verify.sh`) e `Security Dependency Audit` (`npm audit --omit=dev --audit-level=high`).
 - `permissions: { contents: read }` (privilégio mínimo).
-- Em `main`, gera pacote imutável `simpledeck-web-<SHA>.tar.gz` + arquivo `.sha256` e faz upload como artefato (retenção 30 dias).
+- Em `main`, gera pacote imutável `simpledecks-<SHA>.tar.gz` + `.sha256` e faz upload como artefato (retenção 30 dias).
 
-### 2.2 `deploy.yml` (Deploy controlado + Rollback)
-- Acionado apenas por push de tag semântica `vX.Y.Z` (ou `workflow_dispatch` informando uma tag específica para **rollback**).
-- Exige aprovação manual no environment `production` do GitHub.
-- Valida checksum `SHA-256` antes de extrair e reiniciar o serviço `systemd` na VPS, checando `/readyz` após o restart (com rollback automático se o healthcheck falhar).
-
----
-
-## 3. Monitoramento, Operação e Suporte
-
-- **Logs estruturados (JSON):** `timestamp`, `level`, `request_id`, `method`, `path`, `status`, `duration_ms`, `mode`. **Proibido** logar tokens, cookies, chaves de API, PII ou conteúdo bruto de prompts/decks.
-- **Healthchecks:**
-  - `/healthz` (200 OK — liveness).
-  - `/readyz` (200 OK ou 503 — valida conexão PostgreSQL).
-- **Métricas (`/metrics`, apenas em `127.0.0.1`):** contagem de requisições HTTP por rota/status, latência p50/p95, exportações PPTX/PDF/ZIP, erros de validação.
-- **Runbooks em `docs/operacao/`:**
-  - `setup-local.md` (subir em 1 comando com `scripts/start-local.sh`)
-  - `deploy-vps.md` (Caddy/Nginx HTTPS, systemd, PostgreSQL 18, Google OAuth)
-  - `backup-restore.md` (política de backup + ensaio `scripts/restore-drill.sh`)
-  - `incidentes.md` (diagnóstico rápido por `request_id`, rollback por tag)
+### 2.2 `release.yml` e `deploy.yml` (Releases + Deploy controlado com Rollback)
+- `release.yml`: dispara por tag semântica `vX.Y.Z`, valida `scripts/verify.sh`, empacota `simpledecks-vX.Y.Z.tar.gz` + `.sha256` e publica a GitHub Release.
+- `deploy.yml`: acionado manualmente (`workflow_dispatch`) informando uma tag `vX.Y.Z` (para deploy ou **rollback**), exigindo aprovação no environment `production` do GitHub.
+- Valida checksum `SHA-256` antes de extrair e reiniciar o serviço `systemd` hardened (`ProtectSystem=strict`, usuário sem privilégios `simpledeck`) na VPS, checando `/readyz` após o restart (com rollback automático se falhar).
 
 ---
 
-## 4. Continuidade de Negócio
-- **Backup automatizado:** dump diário criptografado do PostgreSQL 18 na VPS.
-- **Restore Drill (`scripts/restore-drill.sh`):** script automatizado que sobe um cluster PostgreSQL temporário, restaura um dump, roda queries de integridade e valida o boot da aplicação.
-- **Portabilidade do usuário:** exportação `.simpledeck.zip` permite ao usuário levar todos os seus dados para qualquer instância local ou futura ferramenta sem dependência da VPS.
+## 3. Monitoramento, Operação e Continuidade
+
+- **Logs estruturados (JSON):** `timestamp`, `level`, `request_id`, `method`, `path`, `status`, `duration_ms`, `mode` (e `error_name`/`error_code` opcionais em falhas). **Proibido** logar tokens, chaves de API, PII ou conteúdo bruto de prompts/decks.
+- **Healthchecks & Métricas:**
+  - `/healthz` (`200 OK` — liveness) e `/readyz` (`200 OK` ou `503` — readiness).
+  - `/metrics` (Prometheus restrito a `127.0.0.1`, bloqueado com `403` no Caddy).
+- **Continuidade e Portabilidade:**
+  - **Modo Local (Modelo 3):** apresentações vivem como arquivos texto reais `.mdx`/`.mdl` + `.simpledecks/state.sqlite` na pasta de trabalho escolhida pelo usuário, compatível com Git, Syncthing e backup convencional de arquivos, além de pacotes `.simpledeck.zip`.
+  - **Modo VPS Pública:** serviço 100% stateless (zero banco de dados para backup ou migração); recuperação consiste em ativar qualquer tag validada via `deploy/release.sh`.

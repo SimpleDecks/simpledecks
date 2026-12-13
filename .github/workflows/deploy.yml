@@ -26,21 +26,6 @@ jobs:
     outputs:
       release_tag: ${{ github.event.inputs.tag }}
 
-    services:
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: simpledeck_ci_password
-          POSTGRES_DB: simpledeck_ci
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd="pg_isready -U postgres -d simpledeck_ci"
-          --health-interval=5s
-          --health-timeout=5s
-          --health-retries=10
-
     steps:
       - name: Checkout target tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -71,7 +56,6 @@ jobs:
       - name: Run unified verification gate (scripts/verify.sh)
         env:
           CI: 'true'
-          DATABASE_ADMIN_URL: 'postgresql://postgres:simpledeck_ci_password@127.0.0.1:5432/simpledeck_ci'
         run: bash scripts/verify.sh
 
       - name: Build immutable release tarball + SHA-256
@@ -80,7 +64,7 @@ jobs:
           mkdir -p delivery
           TAG="${{ github.event.inputs.tag }}"
           TARBALL="delivery/simpledecks-${TAG}.tar.gz"
-          tar -czf "$TARBALL" dist dist-server landing deploy public server/db package.json package-lock.json
+          tar -czf "$TARBALL" dist dist-server landing deploy public package.json package-lock.json
           (cd delivery && sha256sum "simpledecks-${TAG}.tar.gz" > "simpledecks-${TAG}.tar.gz.sha256")
           cat "delivery/simpledecks-${TAG}.tar.gz.sha256"
 

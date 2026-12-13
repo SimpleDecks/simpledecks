@@ -30,7 +30,6 @@ Se o arquivo privado local `interno/HANDOFF.md` existir na máquina do mantenedo
   - Guarda anti-rede nos testes (testes nunca acessam a internet nem APIs reais).
   - Guarda anti-`interno/` e anti-`.env` (nenhum arquivo de condução privada ou credencial pode ser rastreado).
   - Varredura de segredos (`gitleaks` com versão e SHA-256 fixados).
-  - Verificação de migrações SQL e isolamento de roles no PostgreSQL 18 (`check-isolation.sql`).
   - Guarda de privacidade / ausência de caminhos absolutos de máquina e e-mails `noreply`.
 - Todo comportamento novo exige teste novo. Nunca afrouxe uma guarda ou teste para "fazer passar": corrija a causa raiz.
 - Ao corrigir um bug apontado em revisão, corrija a **família** do problema, não apenas o exemplo citado.
@@ -52,7 +51,7 @@ Se o arquivo privado local `interno/HANDOFF.md` existir na máquina do mantenedo
 
 - **Frontend:** TypeScript estrito (`strict: true`, sem `any`) + Vite, **sem framework pesado**, com layout simétrico: barra esquerda (Apresentações `.mdx` + Editor `.mdx`), palco central ao vivo com barra inferior de IA, e barra direita (Layouts `.mdl` escopados + mini-prévia + Editor `.mdl`) com sincronização Click-to-Source.
 - **Domínio puro:** `src/domain/` não pode depender de DOM, `window`, rede ou filesystem — garantindo testabilidade total e paridade com a futura CLI Python (`specs/07-python-cli-contract.md`).
-- **Backend modular:** Node.js 22 (ESM/TypeScript) em `server/modules/` (`auth`, `library`, `assets`, `ai-gateway`, `observability`). Dual-mode: roda 100% local em `127.0.0.1` sem login ou em VPS com PostgreSQL 18 e roles isolados (`simpledeck_auth` e `simpledeck_library`).
+- **Backend modular:** Node.js 22 (ESM/TypeScript) em `server/modules/` (`core`, `workspace`, `assets`, `ai-gateway`, `observability`). Dual-mode sem login/OAuth: roda 100% local em `127.0.0.1` com persistência em pasta real `.mdx`/`.mdl` + SQLite auxiliar (`<pasta>/.simpledecks/state.sqlite`) ou em VPS pública como vitrine stateless (`AI_ENABLED=false`, zero escrita em disco).
 
 ---
 

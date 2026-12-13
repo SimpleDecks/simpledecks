@@ -93,20 +93,4 @@ else
   fi
 fi
 
-# 7. Verificacao de migracoes e isolamento PostgreSQL 18 (ativo a partir da Fase 4)
-if [[ -d server/db/migrations && -f server/db/check-isolation.sql ]]; then
-  step "Verificando migracoes e isolamento de roles no PostgreSQL 18"
-  if [[ -n "${DATABASE_ADMIN_URL:-}" ]]; then
-    command -v psql >/dev/null 2>&1 || fail "psql necessario quando DATABASE_ADMIN_URL esta definida."
-    for migration in server/db/migrations/*.sql; do
-      psql "$DATABASE_ADMIN_URL" -v ON_ERROR_STOP=1 -f "$migration"
-    done
-    psql "$DATABASE_ADMIN_URL" -v ON_ERROR_STOP=1 -f server/db/check-isolation.sql
-  elif [[ "${CI:-false}" == "true" ]]; then
-    fail "DATABASE_ADMIN_URL nao definida no CI com migracoes presentes."
-  else
-    printf 'AVISO [verify]: DATABASE_ADMIN_URL nao definida localmente; pulando checagem SQL.\n'
-  fi
-fi
-
 printf '\n==> [verify] Tudo passou 100%% verde!\n'
