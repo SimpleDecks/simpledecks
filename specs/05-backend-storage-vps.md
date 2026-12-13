@@ -20,25 +20,30 @@
 ## 1.1 Módulo `workspace/` — Persistência Local em Pasta Real + SQLite (`ADR-005`)
 
 - **Variáveis de ambiente (opcionais, com defaults seguros em `.local-data/`):**
-  - `SIMPLEDECKS_WORKSPACE_DIR`: pasta real onde projetos, `.mdx` e `.mdl` customizados são gravados (default: `.local-data/workspace`, permissão `0700`).
-  - `SIMPLEDECKS_STATE_DB_PATH`: caminho do banco SQLite auxiliar (`node:sqlite`, `PRAGMA journal_mode = WAL`, permissão `0600`; default: `.local-data/workspace-state.sqlite`, suporta `':memory:'` em testes).
-- **Estrutura de arquivos no disco (`SIMPLEDECKS_WORKSPACE_DIR`):**
+  - `SIMPLEDECKS_WORKSPACE_DIR`: pasta real padrão onde projetos, `.mdx` e `.mdl` customizados são gravados (default: `.local-data/workspace`, permissão `0700`; suporta expansão de `~`).
+  - `SIMPLEDECKS_WORKSPACE_CONFIG_PATH`: arquivo JSON local (`0600`, default `.local-data/workspace-config.json`) que persiste a pasta de trabalho escolhida pela interface (`Arquivo ▾ → Definir pasta de trabalho...`).
+  - `SIMPLEDECKS_STATE_DB_PATH`: opcional; quando omitido, cada pasta de trabalho guarda seu próprio SQLite auxiliar em **`<workspaceDir>/.simpledecks/state.sqlite`** (padrão autossuficiente estilo `.obsidian/`, `PRAGMA journal_mode = WAL`, permissão `0600`). Quando explicitamente definida (ex.: `':memory:'` em testes), usa o caminho informado.
+- **Estrutura de arquivos no disco (`<workspaceDir>`):**
   - Apresentações: `<projeto>/<arquivo>.mdx` (UTF-8 puro).
   - Layouts customizados de um projeto: `<projeto>/layouts/<layout>.mdl` (os 13 layouts padrão de `Layouts SimpleDecks` inalterados não são duplicados no disco).
-  - **Segurança anti-path-traversal:** todo nome de pasta/arquivo é validado e resolvido com `realpath`/containment dentro de `SIMPLEDECKS_WORKSPACE_DIR`, rejeitando `..`, barras absolutas, caracteres nulos e symlinks que escapem da raiz.
+  - Estado auxiliar do cofre: `.simpledecks/state.sqlite` (`0600`).
+  - **Segurança anti-path-traversal e anti-raízes perigosas:** todo nome de pasta/arquivo é validado e resolvido com `realpath`/containment dentro de `<workspaceDir>`, rejeitando `..`, barras absolutas, caracteres nulos e symlinks que escapem da raiz. Ao trocar a pasta de trabalho, raízes de sistema e sensíveis (`/`, `/etc`, `/usr`, `/bin`, `/var`, `/proc`, `/sys`, `$HOME` direto, `~/.ssh`, `~/.gnupg`, `~/.aws`) são recusadas com `400 INVALID_WORKSPACE_PATH`.
   - **Preservação de arquivos externos:** o store só remove arquivos `.mdx`/`.mdl` previamente gerenciados que foram excluídos pelo usuário, jamais removendo `.git/`, `README.md` ou outros arquivos da pasta.
   - **Sincronização com edições externas:** ao ler o workspace (`GET /api/workspace`), o store reconcilia o estado do SQLite com o conteúdo atual dos `.mdx` e `<projeto>/layouts/*.mdl` no disco (refletindo edições feitas por Git, editores externos ou agentes de IA, além de descobrir novos arquivos `.mdx`/`.mdl` adicionados no disco).
-- **Estado auxiliar no SQLite (`workspace-state.sqlite`):**
+- **Estado auxiliar no SQLite (`<workspaceDir>/.simpledecks/state.sqlite`):**
   - Tabela `workspace_meta`: `schema_version`, `catalog_version`, `locale`, `editor_open`, `selected_deck`, `selected_layout`, `deck_folders_json`, `layout_folders_json`, `renamed_builtins_json`, `updated_at`.
   - Tabela `managed_files`: índice dos caminhos relativos (`.mdx`/`.mdl`) gerenciados pelo estúdio (`rel_path`, `kind`, `updated_at`), garantindo remoção segura sem tocar arquivos externos.
   - Tabela `trash_items`: itens movidos para a Lixeira com payload completo para restauração em 1 clique.
 - **Endpoints REST:**
   - `GET /api/workspace`:
-    - Em `APP_MODE=local`: retorna `200` com `{ mode: 'filesystem+sqlite', initialized, snapshot, stats }`.
-    - Em `APP_MODE=vps`: retorna `200` com `{ mode: 'browser-only', initialized: false, snapshot: null }`.
+    - Em `APP_MODE=local`: retorna `200` com `{ mode: 'filesystem+sqlite', workspaceDir, initialized, snapshot, stats }`.
+    - Em `APP_MODE=vps`: retorna `200` com `{ mode: 'browser-only', workspaceDir: null, initialized: false, snapshot: null }`.
   - `PUT /api/workspace`:
-    - Em `APP_MODE=local`: valida o `WorkspaceSnapshot` (teto de `8 MB`), sincroniza arquivos no disco + transação SQLite e retorna `200 { ok: true, mode: 'filesystem+sqlite', updatedAt, stats }`.
+    - Em `APP_MODE=local`: valida o `WorkspaceSnapshot` (teto de `8 MB`), sincroniza arquivos no disco + transação SQLite e retorna `200 { ok: true, mode: 'filesystem+sqlite', workspaceDir, updatedAt, stats }`.
     - Em `APP_MODE=vps`: retorna `403` com `{ error: 'WORKSPACE_LOCAL_ONLY' }` sem tocar o disco.
+  - `POST /api/workspace/location`:
+    - Em `APP_MODE=local`: recebe `{ path: string, copyCurrent?: boolean }`, valida o caminho (expandindo `~` e bloqueando raízes perigosas/symlinks inválidos), opcionalmente copia os `.mdx`/`.mdl` atuais para o destino sem sobrescrever arquivos existentes, persiste o novo `workspaceDir` em `workspace-config.json` (`0600`), troca a instância ativa do `LocalWorkspaceStore` ao vivo e retorna `200 { ok: true, workspaceDir, copiedFiles, initialized, snapshot, stats }`.
+    - Em `APP_MODE=vps`: retorna `403` com `{ error: 'WORKSPACE_LOCAL_ONLY' }`.
 - **Migração automática no frontend (`src/storage/server-store.ts`):**
   - No boot em modo local, se o servidor retornar `initialized: false`, o frontend lê eventuais dados legados do `IndexedDB` (ou cria o snapshot padrão se também estiver vazio) e grava imediatamente via `PUT /api/workspace`, migrando o usuário sem perda de dados.
   - Se o servidor retornar `mode: 'browser-only'` (VPS) ou estiver offline, o estúdio opera sobre `IndexedDB` transparentemente.

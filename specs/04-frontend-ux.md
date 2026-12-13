@@ -34,9 +34,10 @@
 ### 2.1 Barra Superior (`.sd-session-bar`, altura `44px`) — Menu Limpo sem Separadores nem Marca
 - Sem texto de marca, sem badge de modo, sem separadores verticais, sem botão de Editor e sem seletor de Layout do slide (movido para abaixo do palco):
 - **Bloco esquerdo (na ordem exata da esquerda para a direita):**
-  1. **Menu suspenso `Arquivo` (`File`):** dividido em dois blocos com subtítulos discretos:
+  1. **Menu suspenso `Arquivo` (`File`):** dividido em blocos com subtítulos discretos:
      - **Apresentações:** `Nova apresentação`, `Abrir apresentação (.mdx / .zip)` e `Abrir pasta local...` (File System Access API).
      - **Layouts:** `Novo layout` e `Abrir layout (.mdl)`.
+     - **Pasta de trabalho (somente em modo local com servidor ativo):** `Definir pasta de trabalho...` — abre modal exibindo o caminho ativo atual, campo para definir nova pasta (aceitando `~/...`) e opção de copiar apresentações e layouts atuais para a nova pasta sem sobrescrever arquivos existentes, alternando o cofre ao vivo sem reiniciar o servidor.
   2. **Select de Paleta** (`palette:` no frontmatter, trocando as cores da apresentação inteira sem duplicar `.mdl`).
   3. **Botão `Exportar`:** abre o modal de exportação (`PPTX`, `PDF`, `.simpledeck.zip`) e importação.
   4. **Botão `Apresentar (F5)`** (cor `--accent`).

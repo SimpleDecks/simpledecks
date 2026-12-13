@@ -66,7 +66,7 @@ import {
 } from './modules/library/store.js';
 import { MetricsRegistry } from './modules/observability/metrics.js';
 import {
-  LocalWorkspaceStore,
+  LocalWorkspaceManager,
   MAX_WORKSPACE_PAYLOAD_BYTES,
   WorkspaceValidationError,
 } from './modules/workspace/store.js';
@@ -78,7 +78,7 @@ export interface AppDependencies {
   readonly aiCheckpointInterval?: number;
   readonly aiHistoryStore?: AIConversationHistoryStore;
   readonly assetStore?: AssetStore;
-  readonly workspaceStore?: LocalWorkspaceStore;
+  readonly workspaceManager?: LocalWorkspaceManager;
   readonly mediaGateway?: AIMediaGateway;
   readonly referenceDirs?: ReferenceDirectoryManager;
   readonly externalDeckStore?: ExternalDeckStore;
@@ -140,13 +140,14 @@ export function createSimpleDeckServer(deps: AppDependencies): Server {
   const aiHistoryStore =
     deps.aiHistoryStore ?? new AIConversationHistoryStore(config.aiHistoryDbPath);
   const assetStore = deps.assetStore ?? createAssetStore(config.assetsDir);
-  const ownsWorkspaceStore = deps.workspaceStore === undefined;
-  const workspaceStore: LocalWorkspaceStore | undefined =
-    deps.workspaceStore ??
+  const ownsWorkspaceManager = deps.workspaceManager === undefined;
+  const workspaceManager: LocalWorkspaceManager | undefined =
+    deps.workspaceManager ??
     (config.appMode === 'local' && config.workspaceDir !== ':memory:'
-      ? new LocalWorkspaceStore({
-          workspaceDir: config.workspaceDir,
-          stateDbPath: config.workspaceStateDbPath,
+      ? new LocalWorkspaceManager({
+          defaultWorkspaceDir: config.workspaceDir,
+          configFilePath: config.workspaceConfigPath,
+          explicitStateDbPath: config.workspaceStateDbPath,
         })
       : undefined);
   const mediaGateway: AIMediaGateway | undefined =
@@ -321,12 +322,13 @@ export function createSimpleDeckServer(deps: AppDependencies): Server {
       // Local Workspace Module (Modelo 3: Pasta Real .mdx/.mdl + SQLite WAL)
       // ----------------------------------------------------------------------
       if (method === 'GET' && pathname === '/api/workspace') {
-        if (config.appMode !== 'local' || !workspaceStore) {
+        if (config.appMode !== 'local' || !workspaceManager) {
           sendJson(
             res,
             200,
             {
               mode: 'browser-only',
+              workspaceDir: null,
               initialized: false,
               snapshot: null,
               updatedAt: null,
@@ -336,12 +338,13 @@ export function createSimpleDeckServer(deps: AppDependencies): Server {
           );
           return;
         }
-        const loaded = workspaceStore.load();
+        const loaded = workspaceManager.load();
         sendJson(
           res,
           200,
           {
             mode: 'filesystem+sqlite',
+            workspaceDir: workspaceManager.getWorkspaceDir(),
             initialized: loaded.initialized,
             snapshot: loaded.snapshot,
             updatedAt: loaded.updatedAt,
@@ -353,7 +356,7 @@ export function createSimpleDeckServer(deps: AppDependencies): Server {
       }
 
       if (method === 'PUT' && pathname === '/api/workspace') {
-        if (config.appMode !== 'local' || !workspaceStore) {
+        if (config.appMode !== 'local' || !workspaceManager) {
           sendJson(
             res,
             403,
@@ -368,15 +371,53 @@ export function createSimpleDeckServer(deps: AppDependencies): Server {
           return;
         }
         const body = await readJsonBody(req, MAX_WORKSPACE_PAYLOAD_BYTES);
-        const saved = workspaceStore.save(body);
+        const saved = workspaceManager.save(body);
         sendJson(
           res,
           200,
           {
             ok: true,
             mode: 'filesystem+sqlite',
+            workspaceDir: workspaceManager.getWorkspaceDir(),
             updatedAt: saved.updatedAt,
             stats: saved.stats,
+          },
+          requestId,
+        );
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/workspace/location') {
+        if (config.appMode !== 'local' || !workspaceManager) {
+          sendJson(
+            res,
+            403,
+            {
+              error: 'WORKSPACE_LOCAL_ONLY',
+              message:
+                'Alteração da pasta de trabalho está disponível apenas em APP_MODE=local.',
+              request_id: requestId,
+            },
+            requestId,
+          );
+          return;
+        }
+        const body = (await readJsonBody(req, 16 * 1024)) as Record<string, unknown>;
+        const rawPath = typeof body['path'] === 'string' ? body['path'] : '';
+        const copyCurrent = body['copyCurrent'] === true;
+        const switched = workspaceManager.switchLocation(rawPath, { copyCurrent });
+        sendJson(
+          res,
+          200,
+          {
+            ok: true,
+            mode: 'filesystem+sqlite',
+            workspaceDir: switched.workspaceDir,
+            copiedFiles: switched.copiedFiles,
+            initialized: switched.loaded.initialized,
+            snapshot: switched.loaded.snapshot,
+            updatedAt: switched.loaded.updatedAt,
+            stats: switched.loaded.stats,
           },
           requestId,
         );
@@ -1407,13 +1448,13 @@ export function createSimpleDeckServer(deps: AppDependencies): Server {
   const server = createServer((req, res) => {
     void handleRequest(req, res);
   });
-  if (ownsHistoryStore || ownsWorkspaceStore) {
+  if (ownsHistoryStore || ownsWorkspaceManager) {
     server.once('close', () => {
       if (ownsHistoryStore) {
         aiHistoryStore.close();
       }
-      if (ownsWorkspaceStore && workspaceStore) {
-        workspaceStore.close();
+      if (ownsWorkspaceManager && workspaceManager) {
+        workspaceManager.close();
       }
     });
   }
