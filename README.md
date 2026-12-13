@@ -155,6 +155,7 @@ simpledecks/
 
 ## Documentação e Comunidade
 
+- [**Guia Completo de Funcionalidades (com capturas de tela)**](docs/GUIA_FUNCIONALIDADES.md)
 - [Guia de Setup Local](docs/operacao/setup-local.md)
 - [Como Contribuir (PT / EN)](CONTRIBUTING.md)
 - [Código de Conduta](CODE_OF_CONDUCT.md)
