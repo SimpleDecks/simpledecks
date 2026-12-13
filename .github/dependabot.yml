@@ -9,6 +9,13 @@ updates:
     labels:
       - dependencies
       - security
+    ignore:
+      # typescript-eslint@8 exige peer typescript < 6.1.0; segurar major até migração planejada
+      - dependency-name: 'typescript'
+        update-types: ['version-update:semver-major']
+      # Manter @types/node alinhado a engines.node >= 22.0.0
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
 
   - package-ecosystem: github-actions
     directory: '/'
