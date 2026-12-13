@@ -11,6 +11,16 @@ export interface Messages {
   readonly menuOpenLocalFolder: string;
   readonly menuNewLayout: string;
   readonly menuOpenLayoutFile: string;
+  readonly menuGroupWorkspace: string;
+  readonly menuSetWorkspaceDir: string;
+  readonly workspaceModalTitle: string;
+  readonly workspaceModalDesc: string;
+  readonly workspaceCurrentLabel: string;
+  readonly workspaceNewPathLabel: string;
+  readonly workspaceCopyCurrentLabel: string;
+  readonly workspaceSaveBtn: string;
+  readonly workspaceSwitchedToast: string;
+  readonly workspaceSwitchedCopiedToast: string;
   readonly collapseEditor: string;
   readonly expandEditor: string;
   readonly resizeEditorLabel: string;
@@ -233,6 +243,18 @@ const PT_MESSAGES: Messages = {
   menuOpenLocalFolder: 'Abrir pasta local...',
   menuNewLayout: 'Novo layout',
   menuOpenLayoutFile: 'Abrir (.mdl)...',
+  menuGroupWorkspace: 'Pasta de trabalho',
+  menuSetWorkspaceDir: 'Definir pasta de trabalho...',
+  workspaceModalTitle: 'Pasta de trabalho atual',
+  workspaceModalDesc:
+    'Escolha a pasta no disco onde suas apresentações (.mdx), layouts customizados (.mdl) e o estado auxiliar (.simpledecks/state.sqlite) são gravados.',
+  workspaceCurrentLabel: 'Pasta ativa atual',
+  workspaceNewPathLabel: 'Nova pasta de trabalho (aceita ~/...)',
+  workspaceCopyCurrentLabel:
+    'Copiar apresentações e layouts atuais para a nova pasta (sem sobrescrever arquivos existentes)',
+  workspaceSaveBtn: 'Definir pasta',
+  workspaceSwitchedToast: 'Pasta de trabalho atualizada!',
+  workspaceSwitchedCopiedToast: 'Pasta de trabalho atualizada ({n} arquivo(s) copiado(s))!',
   collapseEditor: 'Recolher editor',
   expandEditor: 'Expandir editor (.mdx / .mdl)',
   resizeEditorLabel: 'Redimensionar editor lateral direito',
@@ -468,6 +490,18 @@ const EN_MESSAGES: Messages = {
   menuOpenLocalFolder: 'Open local folder...',
   menuNewLayout: 'New layout',
   menuOpenLayoutFile: 'Open (.mdl)...',
+  menuGroupWorkspace: 'Workspace',
+  menuSetWorkspaceDir: 'Set workspace folder...',
+  workspaceModalTitle: 'Current workspace folder',
+  workspaceModalDesc:
+    'Choose the folder on disk where your presentations (.mdx), custom layouts (.mdl), and auxiliary state (.simpledecks/state.sqlite) are stored.',
+  workspaceCurrentLabel: 'Active folder',
+  workspaceNewPathLabel: 'New workspace folder (supports ~/...)',
+  workspaceCopyCurrentLabel:
+    'Copy current presentations and layouts to the new folder (without overwriting existing files)',
+  workspaceSaveBtn: 'Set folder',
+  workspaceSwitchedToast: 'Workspace folder updated!',
+  workspaceSwitchedCopiedToast: 'Workspace folder updated ({n} file(s) copied)!',
   collapseEditor: 'Collapse editor',
   expandEditor: 'Expand editor (.mdx / .mdl)',
   resizeEditorLabel: 'Resize right editor sidebar',

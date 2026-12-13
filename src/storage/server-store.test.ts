@@ -138,4 +138,69 @@ describe('createSmartWorkspaceStore (Modelo 3 + Migração IndexedDB)', () => {
     });
     expect(offlineHandle.mode).toBe('browser-only');
   });
+
+  it('permite trocar a pasta de trabalho ao vivo via switchWorkspaceDir e propaga erro de validação do servidor', async () => {
+    const switchedSnapshot = {
+      ...createDefaultWorkspaceSnapshot(),
+      selectedDeck: 'apresentacao-exemplo/visao-geral.mdx',
+    };
+
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/api/workspace/location') && init?.method === 'POST') {
+        const payload = JSON.parse(String(init.body ?? '{}')) as {
+          path: string;
+          copyCurrent: boolean;
+        };
+        if (payload.path === '/etc') {
+          return new Response(
+            JSON.stringify({ message: 'Diretório de sistema bloqueado.' }),
+            { status: 400, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            mode: 'filesystem+sqlite',
+            workspaceDir: '/tmp/simpledecks-novo',
+            copiedFiles: payload.copyCurrent ? 3 : 0,
+            initialized: true,
+            snapshot: switchedSnapshot,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          mode: 'filesystem+sqlite',
+          workspaceDir: '/tmp/simpledecks-antigo',
+          initialized: true,
+          snapshot: switchedSnapshot,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    };
+
+    const handle = await createSmartWorkspaceStore({
+      fallbackAdapter: createMemoryAdapter(),
+      fetchImpl: mockFetch,
+    });
+
+    expect(handle.getWorkspaceDir()).toBe('/tmp/simpledecks-antigo');
+
+    const bad = await handle.switchWorkspaceDir('/etc', false);
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) {
+      expect(bad.errorMessage).toContain('bloqueado');
+    }
+
+    const ok = await handle.switchWorkspaceDir('~/SimpleDecks', true);
+    expect(ok.ok).toBe(true);
+    if (ok.ok) {
+      expect(ok.workspaceDir).toBe('/tmp/simpledecks-novo');
+      expect(ok.copiedFiles).toBe(3);
+      expect(ok.initialized).toBe(true);
+    }
+    expect(handle.getWorkspaceDir()).toBe('/tmp/simpledecks-novo');
+  });
 });

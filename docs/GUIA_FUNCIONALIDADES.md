@@ -46,7 +46,7 @@ Essa arquitetura torna cada apresentação:
 A interface adota um layout escuro focado no slide, organizado em uma barra superior enxuta e três áreas simétricas:
 
 - **Barra superior (`44px`):**
-  - **`Arquivo ▾`:** organizado em **Apresentações** (`Nova apresentação`, `Abrir apresentação .mdx/.zip`, `Abrir pasta local...`) e **Layouts** (`Novo layout`, `Abrir layout .mdl`).
+  - **`Arquivo ▾`:** organizado em **Apresentações** (`Nova apresentação`, `Abrir apresentação .mdx/.zip`, `Abrir pasta local...`), **Layouts** (`Novo layout`, `Abrir layout .mdl`) e, no modo local, **Pasta de trabalho** (`Definir pasta de trabalho...`).
   - **`Paleta`:** aplica uma paleta de cores sobre toda a apresentação sem editar o `.mdl`.
   - **`Exportar`:** abre o modal de exportação (`.pptx`, PDF, `.simpledeck.zip`) e importação.
   - **`Apresentar (F5)`:** entra em tela cheia.
@@ -74,7 +74,14 @@ A interface adota um layout escuro focado no slide, organizado em uma barra supe
   3. Os layouts **clonados de outro projeto**.
 - **Biblioteca `modelos-prontos` (100% offline, sem IA):** o estúdio já vem com 9 roteiros sintéticos prontos para adaptar:
   - `pitch-clean.mdx` · `diagrama-mermaid.mdx` · `revisao-orcamentaria.mdx` · `relato-executivo.mdx` · `proposta-produto.mdx` · `planejamento.mdx` · `controle-projeto.mdx` · `arquitetura-tecnica.mdx` · `aula-com-pratica.mdx`
-- **Persistência local e pastas do computador:** todas as edições são salvas localmente em IndexedDB (com indicador `Salvo ✓`) e navegadores compatíveis podem abrir/vincular pastas reais do computador via **File System Access API** (`Arquivo ▾ → Abrir pasta local...`).
+- **Persistência em pasta real no disco + SQLite auxiliar (modo local):** no modo local (`npm run start:local`), suas apresentações não ficam presas ao navegador. Cada projeto é gravado como arquivos reais no disco (`<projeto>/<deck>.mdx` e `<projeto>/layouts/<layout>.mdl`), acompanhado de um banco SQLite auxiliar em `<pasta>/.simpledecks/state.sqlite` (estilo `.obsidian/`, guardando metadados das pastas, preferências e Lixeira):
+  - **Independência de navegador:** abra o estúdio no Brave, Firefox ou Chrome e veja exatamente os mesmos projetos, mesmo após limpar dados do navegador.
+  - **Compatível com Git, Syncthing e agentes de IA:** edições feitas diretamente nos arquivos `.mdx`/`.mdl` no disco são refletidas automaticamente ao recarregar o estúdio, sem jamais apagar arquivos externos (como `.git/` ou `README.md`).
+  - **Como escolher ou trocar a pasta de trabalho:**
+    1. **Pela interface (recomendado):** clique em **`Arquivo ▾ → Definir pasta de trabalho...`**, informe o caminho desejado (aceita `~/SimpleDecks` ou caminho completo) e marque a opção **"Copiar apresentações e layouts atuais para a nova pasta"** se quiser migrar seu acervo atual sem sobrescrever nada — ou desmarque para alternar para outra pasta já existente. A mudança acontece na hora, sem reiniciar o servidor.
+    2. **Pelo `.env` local:** se preferir fixar o caminho padrão no boot, defina `SIMPLEDECKS_WORKSPACE_DIR=~/SimpleDecks` no seu `.env` local (o padrão inicial é `.local-data/workspace`). Se já tiver apresentações na pasta anterior, basta copiar as pastas de projeto (ou usar a opção de cópia do menu) para a pasta nova.
+  - **Migração automática do navegador:** na primeira execução local após atualizar da v0.1.0, eventuais apresentações salvas anteriormente no `IndexedDB` do navegador são migradas automaticamente para a pasta real + SQLite sem perda de dados. Na vitrine web pública (`APP_MODE=vps`), cada visitante trabalha de forma stateless no próprio `IndexedDB` e exporta `.pptx`/PDF/`.simpledeck.zip`.
+- **Importar pasta avulsa do computador:** navegadores compatíveis também permitem importar arquivos `.mdx`/`.mdl` de qualquer pasta avulsa via **File System Access API** (`Arquivo ▾ → Abrir pasta local...`).
 - **Lixeira segura:** exclusões de decks ou layouts vão primeiro para a Lixeira, permitindo restauração imediata ou limpeza definitiva.
 
 ---
@@ -258,8 +265,8 @@ O botão **`Exportar`** na barra superior oferece portabilidade completa nos doi
 
 - **Interface bilíngue (`PT` / `EN`):** alterne no canto superior direito a qualquer momento; menus, dicas, catálogo de layouts, paleta e modais (como o modal **Sobre o SimpleDecks** no rodapé lateral esquerdo) atualizam sem recarregar a página.
 - **Execução Dual-Mode:**
-  - **Modo Local (`APP_MODE=local`):** roda em `127.0.0.1` sem login, com IA local opcional via OpenRouter + DeepSeek, histórico SQLite, `/add-dir` e biblioteca de assets.
-  - **Modo VPS (`APP_MODE=vps`):** roda atrás de proxy HTTPS (Caddy) com `AI_ENABLED=false` por padrão (`403` anti-abuso), headers de segurança, métricas Prometheus restritas a loopback (`/metrics`) e esquema PostgreSQL 18 com roles isolados (`simpledeck_auth` e `simpledeck_library`).
+  - **Modo Local (`APP_MODE=local`):** roda em `127.0.0.1` sem login, salvando apresentações reais `.mdx`/`.mdl` na pasta de trabalho configurada (`Arquivo ▾ → Definir pasta de trabalho...` ou `SIMPLEDECKS_WORKSPACE_DIR` no `.env`) + SQLite auxiliar (`.simpledecks/state.sqlite`), com IA local opcional via OpenRouter + DeepSeek, histórico SQLite, `/add-dir` e biblioteca de assets.
+  - **Modo VPS Pública (`APP_MODE=vps`):** vitrine stateless atrás de proxy HTTPS (Caddy) com `AI_ENABLED=false` por padrão (`403` anti-abuso) e sem gravação de arquivos de visitantes no disco do servidor (`PUT /api/workspace` → `403`), headers de segurança e métricas Prometheus restritas a loopback (`/metrics`).
 - **Segurança por design:**
   - **Zero `innerHTML`:** toda renderização Markdown e de UI usa construção segura de DOM (`createElement`/`textContent`), validada por guarda automatizada no CI.
   - **Validação binária (*magic bytes*):** uploads de imagens e `.pptx`/`.pdf` são validados por assinatura binária real, não apenas por extensão.

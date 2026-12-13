@@ -11,19 +11,20 @@
 npm ci
 ```
 
-## 2. Configuração opcional de IA (`.env` local)
+## 2. Configuração opcional de pasta de trabalho e IA (`.env` local)
 Copie `.env.example` para `.env` (nunca versionado pelo Git):
 ```bash
 cp .env.example .env
 ```
-Edite `.env` localmente e defina:
+Edite `.env` localmente se desejar apontar sua pasta de trabalho para outro diretório no disco (por padrão, seus `.mdx`, layouts customizados `.mdl` e o SQLite auxiliar `.simpledecks/state.sqlite` ficam em `.local-data/workspace`) ou ativar a IA local:
 ```dotenv
 APP_MODE=local
+SIMPLEDECKS_WORKSPACE_DIR=~/SimpleDecks
 AI_ENABLED=true
 OPENROUTER_API_KEY=sua_chave_local
 OPENROUTER_MODEL=deepseek/deepseek-v4.1-flash
 ```
-*(Sem chave configurada, você ainda pode testar o fluxo completo da IA com `AI_ENABLED=true` usando o `MockAIProvider` local sem custo.)*
+*(Você também pode escolher ou trocar a pasta de trabalho a qualquer momento diretamente pela interface em **`Arquivo ▾ → Definir pasta de trabalho...`**, com opção de copiar suas apresentações e layouts atuais para a nova pasta sem reiniciar o servidor. Sem chave OpenRouter, ainda é possível testar o fluxo da IA com `AI_ENABLED=true` usando o `MockAIProvider` local sem custo.)*
 
 ## 3. Subir em 1 comando
 ```bash

@@ -877,6 +877,105 @@ async function mountStudio(root: HTMLElement): Promise<void> {
     fileInput.focus();
   }
 
+  function openWorkspaceLocationModal(): void {
+    const m = getMessages(workspace.locale);
+    const currentDir = workspaceStore.getWorkspaceDir() ?? '.local-data/workspace';
+
+    const desc = createElement('p', undefined, m.workspaceModalDesc);
+    const form = createElement('form', 'sd-form');
+
+    const currentField = createElement('div', 'sd-field');
+    currentField.append(
+      createElement('label', undefined, m.workspaceCurrentLabel),
+      createElement('code', 'sd-workspace-current-path', currentDir),
+    );
+
+    const pathField = createElement('div', 'sd-field');
+    const pathLabel = createElement('label', undefined, m.workspaceNewPathLabel);
+    pathLabel.htmlFor = 'sd-workspace-dir-input';
+    const pathInput = createElement('input', 'sd-input');
+    pathInput.id = 'sd-workspace-dir-input';
+    pathInput.type = 'text';
+    pathInput.required = true;
+    pathInput.placeholder = '~/SimpleDecks';
+    pathInput.value = currentDir;
+    pathField.append(pathLabel, pathInput);
+
+    const copyRow = createElement('label', 'sd-checkbox-row');
+    const copyCheckbox = createElement('input');
+    copyCheckbox.type = 'checkbox';
+    copyCheckbox.checked = true;
+    copyRow.append(copyCheckbox, createElement('span', undefined, m.workspaceCopyCurrentLabel));
+
+    const errorEl = createElement('p', 'sd-form-error');
+    errorEl.hidden = true;
+
+    const actions = createElement('div', 'sd-form-actions');
+    const cancelBtn = createElement('button', 'sd-menu-btn sd-menu-btn--subtle', m.cancel);
+    cancelBtn.type = 'button';
+    cancelBtn.addEventListener('click', closeModal);
+    const submitBtn = createElement('button', 'sd-menu-btn sd-menu-btn--primary', m.workspaceSaveBtn);
+    submitBtn.type = 'submit';
+    actions.append(cancelBtn, submitBtn);
+
+    form.append(currentField, pathField, copyRow, errorEl, actions);
+
+    form.addEventListener('submit', (event: SubmitEvent) => {
+      event.preventDefault();
+      const targetPath = pathInput.value.trim();
+      if (!targetPath) {
+        return;
+      }
+      errorEl.hidden = true;
+      submitBtn.disabled = true;
+
+      void (async () => {
+        try {
+          await saveWorkspace(workspace, storeAdapter);
+          const result = await workspaceStore.switchWorkspaceDir(targetPath, copyCheckbox.checked);
+          if (!result.ok) {
+            errorEl.textContent = result.errorMessage;
+            errorEl.hidden = false;
+            submitBtn.disabled = false;
+            return;
+          }
+
+          if (result.initialized) {
+            workspace = await loadWorkspace(storeAdapter).catch(() =>
+              createDefaultWorkspaceSnapshot(),
+            );
+          } else {
+            workspace = {
+              ...createDefaultWorkspaceSnapshot(),
+              locale: workspace.locale,
+            };
+            await saveWorkspace(workspace, storeAdapter);
+          }
+
+          parsedLayouts = parseAllLayouts(workspace.layoutSources);
+          currentSlideIndex = 0;
+          selectedStageQuadId = null;
+          layoutFollowsSlide = true;
+          recompileCurrentDeck();
+          syncSelectedLayoutWithActiveSlide();
+          closeModal();
+          renderAll();
+          showToast(
+            result.copiedFiles > 0
+              ? m.workspaceSwitchedCopiedToast.replace('{n}', String(result.copiedFiles))
+              : m.workspaceSwitchedToast,
+          );
+        } finally {
+          submitBtn.disabled = false;
+        }
+      })();
+    });
+
+    openCustomModal(m.workspaceModalTitle, [desc, form]);
+    pathInput.focus();
+    pathInput.select();
+  }
+
   /* ------------------------------------------------------------------------
      Barra Superior — Menu Enxuto (Arquivo · Paleta · Exportar · Apresentar · Lixeira | PT/EN)
      ------------------------------------------------------------------------ */
@@ -931,6 +1030,18 @@ async function mountStudio(root: HTMLElement): Promise<void> {
   const menuOpenLayoutLabel = createElement('span');
   menuOpenLayoutItem.append(createIcon('folder-open', 14), menuOpenLayoutLabel);
 
+  const menuWorkspaceDivider = createElement('div', 'sd-dropdown-divider');
+  const menuWorkspaceHeading = createElement('div', 'sd-dropdown-section');
+  const menuWorkspaceDirItem = createElement('button', 'sd-dropdown-item');
+  menuWorkspaceDirItem.type = 'button';
+  menuWorkspaceDirItem.setAttribute('role', 'menuitem');
+  const menuWorkspaceDirLabel = createElement('span');
+  menuWorkspaceDirItem.append(createIcon('folder-open', 14), menuWorkspaceDirLabel);
+  const showWorkspaceDirMenu = workspaceStore.mode === 'filesystem+sqlite';
+  menuWorkspaceDivider.hidden = !showWorkspaceDirMenu;
+  menuWorkspaceHeading.hidden = !showWorkspaceDirMenu;
+  menuWorkspaceDirItem.hidden = !showWorkspaceDirMenu;
+
   const openDeckFileInput = createElement('input');
   openDeckFileInput.type = 'file';
   openDeckFileInput.accept = '.mdx,.zip,.simpledeck.zip';
@@ -950,6 +1061,9 @@ async function mountStudio(root: HTMLElement): Promise<void> {
     menuLayoutsHeading,
     menuNewLayoutItem,
     menuOpenLayoutItem,
+    menuWorkspaceDivider,
+    menuWorkspaceHeading,
+    menuWorkspaceDirItem,
   );
   fileMenuWrap.append(btnFileMenu, fileMenuPanel, openDeckFileInput, openLayoutFileInput);
 
@@ -1407,6 +1521,8 @@ async function mountStudio(root: HTMLElement): Promise<void> {
     menuLayoutsHeading.textContent = m.menuGroupLayouts;
     menuNewLayoutLabel.textContent = m.menuNewLayout;
     menuOpenLayoutLabel.textContent = m.menuOpenLayoutFile;
+    menuWorkspaceHeading.textContent = m.menuGroupWorkspace;
+    menuWorkspaceDirLabel.textContent = m.menuSetWorkspaceDir;
 
     btnExportLabel.textContent = m.exportLabel;
     const trashCount = (workspace.trash ?? []).length;
@@ -3334,6 +3450,11 @@ async function mountStudio(root: HTMLElement): Promise<void> {
   menuOpenLayoutItem.addEventListener('click', () => {
     closeFileMenu();
     openLayoutFileInput.click();
+  });
+
+  menuWorkspaceDirItem.addEventListener('click', () => {
+    closeFileMenu();
+    openWorkspaceLocationModal();
   });
 
   openDeckFileInput.addEventListener('change', () => {
