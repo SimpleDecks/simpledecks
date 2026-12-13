@@ -17,6 +17,7 @@ export type IconName =
   | 'sparkles'
   | 'play'
   | 'download'
+  | 'upload'
   | 'trash';
 
 const ICON_PATHS: Record<IconName, readonly string[]> = {
@@ -67,6 +68,7 @@ const ICON_PATHS: Record<IconName, readonly string[]> = {
   ],
   play: ['M6 4l14 8-14 8z'],
   download: ['M12 3v12', 'M7 10l5 5 5-5', 'M4 19h16'],
+  upload: ['M12 15V3', 'M7 8l5-5 5 5', 'M4 19h16'],
   trash: [
     'M3 6h18',
     'M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2',

@@ -46,9 +46,10 @@ Essa arquitetura torna cada apresentação:
 A interface adota um layout escuro focado no slide, organizado em uma barra superior enxuta e três áreas simétricas:
 
 - **Barra superior (`44px`):**
-  - **`Arquivo ▾`:** organizado em **Apresentações** (`Nova apresentação`, `Abrir apresentação .mdx/.zip`, `Abrir pasta local...`), **Layouts** (`Novo layout`, `Abrir layout .mdl`) e, no modo local, **Pasta de trabalho** (`Definir pasta de trabalho...`).
+  - **`Arquivo ▾`:** organizado em **Apresentações** (`Nova apresentação`, `Abrir (.mdx / .zip)...`), **Layouts** (`Novo layout`, `Abrir (.mdl)...`) e, no modo local, **Pasta de trabalho** (`Definir pasta de trabalho...`).
   - **`Paleta`:** aplica uma paleta de cores sobre toda a apresentação sem editar o `.mdl`.
-  - **`Exportar`:** abre o modal de exportação (`.pptx`, PDF, `.simpledeck.zip`) e importação.
+  - **`Exportar`:** abre o modal dedicado de exportação (`.pptx`, PDF e `.simpledeck.zip`).
+  - **`Importar`:** ao lado de `Exportar`, centraliza a importação de `.simpledeck.zip` / `.mdx` / `.mdl` e a importação Visual → Texto de arquivos `.pptx` e `.pdf`.
   - **`Apresentar (F5)`:** entra em tela cheia.
   - **`Lixeira`:** recupera ou elimina definitivamente apresentações e layouts excluídos.
   - **`PT / EN`:** alterna instantaneamente todo o idioma da interface sem perder o estado aberto.
@@ -81,7 +82,6 @@ A interface adota um layout escuro focado no slide, organizado em uma barra supe
     1. **Pela interface (recomendado):** clique em **`Arquivo ▾ → Definir pasta de trabalho...`**, informe o caminho desejado (aceita `~/SimpleDecks` ou caminho completo) e marque a opção **"Copiar apresentações e layouts atuais para a nova pasta"** se quiser migrar seu acervo atual sem sobrescrever nada — ou desmarque para alternar para outra pasta já existente. A mudança acontece na hora, sem reiniciar o servidor.
     2. **Pelo `.env` local:** se preferir fixar o caminho padrão no boot, defina `SIMPLEDECKS_WORKSPACE_DIR=~/SimpleDecks` no seu `.env` local (o padrão inicial é `.local-data/workspace`). Se já tiver apresentações na pasta anterior, basta copiar as pastas de projeto (ou usar a opção de cópia do menu) para a pasta nova.
   - **Migração automática do navegador:** na primeira execução local após atualizar da v0.1.0, eventuais apresentações salvas anteriormente no `IndexedDB` do navegador são migradas automaticamente para a pasta real + SQLite sem perda de dados. Na vitrine web pública (`APP_MODE=vps`), cada visitante trabalha de forma stateless no próprio `IndexedDB` e exporta `.pptx`/PDF/`.simpledeck.zip`.
-- **Importar pasta avulsa do computador:** navegadores compatíveis também permitem importar arquivos `.mdx`/`.mdl` de qualquer pasta avulsa via **File System Access API** (`Arquivo ▾ → Abrir pasta local...`).
 - **Lixeira segura:** exclusões de decks ou layouts vão primeiro para a Lixeira, permitindo restauração imediata ou limpeza definitiva.
 
 ---
@@ -217,8 +217,8 @@ Digite diretamente no campo da IA para gerenciar pastas de referência somente-l
 - `/rm-dir <nome>` — desconecta uma pasta de referência.
 - `/help` (ou `/?`) — exibe a lista de comandos disponíveis instantaneamente.
 
-### Conversão Visual → Texto (`+ PPTX / PDF`)
-Clique em **`+ PPTX / PDF`** na gaveta da IA para enviar uma apresentação externa (até `15 MB`, validada por assinatura binária) e escolha o modo de conversão:
+### Conversão Visual → Texto (`Importar → .pptx / .pdf`)
+Clique em **`Importar`** na barra superior e selecione **`Importar PowerPoint / PDF (.pptx / .pdf)`** para enviar uma apresentação externa (até `15 MB`, validada por assinatura binária) e escolha o modo de conversão:
 - **`Extrair conteúdo` ($0, determinístico):** converte fielmente 1:1 para `.mdx` validado, preservando ordem dos slides, textos, listas, tabelas Markdown, imagens extraídas para `assets/*` e notas do apresentador (`:: notes`), sem gastar tokens de IA.
 - **`Com IA`:** usa o agente para estruturar, refinar e diagramar a apresentação convertida em `.mdx` + `.mdl`.
 
@@ -245,17 +245,19 @@ Clique em **`Apresentar (F5)`** (na barra superior ou abaixo do palco) para apre
 
 ![Modal de Exportação e Importação](assets/05-exportacao-portabilidade.png)
 
-O botão **`Exportar`** na barra superior oferece portabilidade completa nos dois sentidos:
+O menu superior separa claramente **`Exportar`** e **`Importar`** para oferecer portabilidade completa nos dois sentidos:
 
-1. **PowerPoint Editável (`.pptx`):**
+1. **Exportar — PowerPoint Editável (`.pptx`):**
    - Mapeia matematicamente cada quadrilátero da grade LSD para coordenadas reais de slide (`13.333 × 7.5 in` em 16:9).
    - Gera **caixas de texto e tabelas nativas editáveis** no PowerPoint/LibreOffice Impress, preservando títulos, listas, negrito/itálico, cores e alinhamentos.
    - Rasteriza diagramas Mermaid em PNG **3×** de alta nitidez e embute imagens locais (`assets/*`).
-2. **PDF 16:9 / 4:3 Nativo (Imprimir):**
+2. **Exportar — PDF 16:9 / 4:3 Nativo (Imprimir):**
    - Folha `@media print` dedicada que oculta a interface do estúdio, mantém fundos e cores exatos e gera 1 slide por página tanto em `16:9` quanto em `4:3`.
-3. **Pacote Portável (`.simpledeck.zip`):**
+3. **Exportar — Pacote Portável (`.simpledeck.zip`):**
    - Empacota `manifest.json`, `deck.mdx`, todos os `layouts/*.mdl` referenciados e as imagens `assets/*`.
-   - Ao **Importar** um `.simpledeck.zip` (ou arquivos `.mdx` / `.mdl` avulsos), o estúdio restaura o deck, seus layouts e reenvia automaticamente as imagens para o servidor local com validação por *magic bytes*.
+4. **Importar (botão dedicado ao lado de `Exportar`):**
+   - **`.simpledeck.zip` / `.mdx` / `.mdl`:** restaura integralmente o deck, seus layouts e reenvia automaticamente as imagens `assets/*` para o servidor local com validação por *magic bytes*.
+   - **PowerPoint / PDF (`.pptx` / `.pdf`):** analisa apresentações externas para extração determinística 1:1 (`Extrair conteúdo`, $0) ou conversão assistida (`Com IA`).
 
 ---
 

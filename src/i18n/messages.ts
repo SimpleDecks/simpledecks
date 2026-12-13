@@ -45,6 +45,7 @@ export interface Messages {
   readonly aiThinkingLabel: string;
   readonly defaultLayout: string;
   readonly exportLabel: string;
+  readonly importLabel: string;
   readonly presentF5: string;
   readonly tabDecks: string;
   readonly tabDeckEditor: string;
@@ -176,6 +177,7 @@ export interface Messages {
   readonly resizeSidebarLabel: string;
   readonly savedLocally: string;
   readonly exportModalTitle: string;
+  readonly importModalTitle: string;
   readonly exportPptxTitle: string;
   readonly exportPptxDesc: string;
   readonly exportPdfTitle: string;
@@ -184,6 +186,10 @@ export interface Messages {
   readonly exportZipDesc: string;
   readonly importZipTitle: string;
   readonly importZipDesc: string;
+  readonly importExternalDeckTitle: string;
+  readonly importExternalDeckDesc: string;
+  readonly importExternalDeckLocalOnly: string;
+  readonly importExternalDeckPendingHeading: string;
   readonly exportingStatus: string;
   readonly exportSuccess: string;
   readonly importSuccess: string;
@@ -279,6 +285,7 @@ const PT_MESSAGES: Messages = {
   aiThinkingLabel: 'Processando pedido...',
   defaultLayout: 'Layout Padrão',
   exportLabel: 'Exportar',
+  importLabel: 'Importar',
   presentF5: 'Apresentar (F5)',
   tabDecks: 'Apresentações',
   tabDeckEditor: 'Editor .mdx',
@@ -421,7 +428,8 @@ const PT_MESSAGES: Messages = {
   editorMdlTitle: 'Editor LSD .mdl',
   resizeSidebarLabel: 'Redimensionar barra lateral',
   savedLocally: 'Salvo localmente',
-  exportModalTitle: 'Exportar & Importar Apresentação',
+  exportModalTitle: 'Exportar Apresentação',
+  importModalTitle: 'Importar Apresentação',
   exportPptxTitle: 'PowerPoint Editável (.pptx)',
   exportPptxDesc: 'Caixas de texto e tabelas nativas posicionadas pela grade LSD + Mermaid em PNG 3x.',
   exportPdfTitle: 'PDF 16:9 Nativo (Imprimir)',
@@ -430,6 +438,11 @@ const PT_MESSAGES: Messages = {
   exportZipDesc: 'Inclui manifest.json, deck.mdx, layouts .mdl e imagens assets/* referenciadas (zero lock-in).',
   importZipTitle: 'Importar .simpledeck.zip / .mdx / .mdl',
   importZipDesc: 'Restaura uma apresentação exportada (com layouts e imagens) ou importa arquivos texto diretamente no estúdio.',
+  importExternalDeckTitle: 'Importar PowerPoint / PDF (.pptx / .pdf)',
+  importExternalDeckDesc:
+    'Analisa apresentações externas para extração fiel 1:1 (Extrair conteúdo, $0) ou conversão assistida Com IA.',
+  importExternalDeckLocalOnly: 'Disponível apenas no modo local (npm run start:local).',
+  importExternalDeckPendingHeading: 'Arquivos .pptx / .pdf prontos na sessão',
   exportingStatus: 'Gerando arquivo...',
   exportSuccess: 'Exportação concluída com sucesso!',
   importSuccess: 'Importação concluída e salva localmente!',
@@ -526,6 +539,7 @@ const EN_MESSAGES: Messages = {
   aiThinkingLabel: 'Processing request...',
   defaultLayout: 'Default Layout',
   exportLabel: 'Export',
+  importLabel: 'Import',
   presentF5: 'Present (F5)',
   tabDecks: 'Presentations',
   tabDeckEditor: '.mdx Editor',
@@ -668,7 +682,8 @@ const EN_MESSAGES: Messages = {
   editorMdlTitle: 'LSD .mdl Editor',
   resizeSidebarLabel: 'Resize sidebar',
   savedLocally: 'Saved locally',
-  exportModalTitle: 'Export & Import Presentation',
+  exportModalTitle: 'Export Presentation',
+  importModalTitle: 'Import Presentation',
   exportPptxTitle: 'Editable PowerPoint (.pptx)',
   exportPptxDesc: 'Native text boxes and tables mapped from LSD grid + 3x PNG Mermaid diagrams.',
   exportPdfTitle: 'Native 16:9 PDF (Print)',
@@ -677,6 +692,11 @@ const EN_MESSAGES: Messages = {
   exportZipDesc: 'Includes manifest.json, deck.mdx, .mdl layouts, and referenced assets/* images (zero lock-in).',
   importZipTitle: 'Import .simpledeck.zip / .mdx / .mdl',
   importZipDesc: 'Restores an exported deck package (with layouts and images) or imports plain-text files directly into the studio.',
+  importExternalDeckTitle: 'Import PowerPoint / PDF (.pptx / .pdf)',
+  importExternalDeckDesc:
+    'Analyzes external decks for 1:1 deterministic extraction (Extract content, $0) or AI-assisted conversion.',
+  importExternalDeckLocalOnly: 'Available only in local mode (npm run start:local).',
+  importExternalDeckPendingHeading: 'Uploaded .pptx / .pdf files in session',
   exportingStatus: 'Generating file...',
   exportSuccess: 'Export completed successfully!',
   importSuccess: 'Import completed and saved locally!',

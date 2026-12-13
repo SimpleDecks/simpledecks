@@ -35,13 +35,14 @@
 - Sem texto de marca, sem badge de modo, sem separadores verticais, sem botão de Editor e sem seletor de Layout do slide (movido para abaixo do palco):
 - **Bloco esquerdo (na ordem exata da esquerda para a direita):**
   1. **Menu suspenso `Arquivo` (`File`):** dividido em blocos com subtítulos discretos:
-     - **Apresentações:** `Nova apresentação`, `Abrir apresentação (.mdx / .zip)` e `Abrir pasta local...` (File System Access API).
+     - **Apresentações:** `Nova apresentação` e `Abrir apresentação (.mdx / .zip)`.
      - **Layouts:** `Novo layout` e `Abrir layout (.mdl)`.
      - **Pasta de trabalho (somente em modo local com servidor ativo):** `Definir pasta de trabalho...` — abre modal exibindo o caminho ativo atual, campo para definir nova pasta (aceitando `~/...`) e opção de copiar apresentações e layouts atuais para a nova pasta sem sobrescrever arquivos existentes, alternando o cofre ao vivo sem reiniciar o servidor.
   2. **Select de Paleta** (`palette:` no frontmatter, trocando as cores da apresentação inteira sem duplicar `.mdl`).
-  3. **Botão `Exportar`:** abre o modal de exportação (`PPTX`, `PDF`, `.simpledeck.zip`) e importação.
-  4. **Botão `Apresentar (F5)`** (cor `--accent`).
-  5. **Botão `Lixeira`** (último item do bloco esquerdo — modal de itens excluídos com restauração e eliminação definitiva).
+  3. **Botão `Exportar`:** abre o modal dedicado exclusivamente à exportação (`PPTX`, `PDF`, `.simpledeck.zip`).
+  4. **Botão `Importar`:** ao lado de `Exportar`, abre o modal dedicado à importação reunindo: (a) `.simpledeck.zip` / `.mdx` / `.mdl` e (b) conversão Visual → Texto de apresentações externas `.pptx` / `.pdf` (com listagem dos arquivos enviados na sessão e ações `Extrair conteúdo` $0 e `Com IA`).
+  5. **Botão `Apresentar (F5)`** (cor `--accent`).
+  6. **Botão `Lixeira`** (último item do bloco esquerdo — modal de itens excluídos com restauração e eliminação definitiva).
 - **Bloco direito:**
   - **Seletor de idioma (`PT` / `EN`)**, sozinho no canto direito.
 

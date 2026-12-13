@@ -1011,12 +1011,6 @@ async function mountStudio(root: HTMLElement): Promise<void> {
   const menuOpenDeckLabel = createElement('span');
   menuOpenDeckItem.append(createIcon('file-deck', 14), menuOpenDeckLabel);
 
-  const menuOpenFolderItem = createElement('button', 'sd-dropdown-item');
-  menuOpenFolderItem.type = 'button';
-  menuOpenFolderItem.setAttribute('role', 'menuitem');
-  const menuOpenFolderLabel = createElement('span');
-  menuOpenFolderItem.append(createIcon('folder-open', 14), menuOpenFolderLabel);
-
   const menuLayoutsHeading = createElement('div', 'sd-dropdown-section');
   const menuNewLayoutItem = createElement('button', 'sd-dropdown-item');
   menuNewLayoutItem.type = 'button';
@@ -1056,7 +1050,6 @@ async function mountStudio(root: HTMLElement): Promise<void> {
     menuDecksHeading,
     menuNewDeckItem,
     menuOpenDeckItem,
-    menuOpenFolderItem,
     createElement('div', 'sd-dropdown-divider'),
     menuLayoutsHeading,
     menuNewLayoutItem,
@@ -1077,7 +1070,13 @@ async function mountStudio(root: HTMLElement): Promise<void> {
   const btnExportLabel = createElement('span');
   btnExport.append(createIcon('download', 14), btnExportLabel);
 
-  // 4º item: Apresentar (F5)
+  // 4º item: Importar (ao lado de Exportar)
+  const btnImport = createElement('button', 'sd-menu-btn');
+  btnImport.type = 'button';
+  const btnImportLabel = createElement('span');
+  btnImport.append(createIcon('upload', 14), btnImportLabel);
+
+  // 5º item: Apresentar (F5)
   const btnPresent = createElement('button', 'sd-menu-btn sd-menu-btn--primary');
   btnPresent.type = 'button';
   const btnPresentLabel = createElement('span');
@@ -1093,6 +1092,7 @@ async function mountStudio(root: HTMLElement): Promise<void> {
     fileMenuWrap,
     paletteSelect,
     btnExport,
+    btnImport,
     btnPresent,
     btnTrash,
   );
@@ -1363,9 +1363,6 @@ async function mountStudio(root: HTMLElement): Promise<void> {
   const aiNewConvBtn = createElement('button', 'sd-menu-btn sd-menu-btn--subtle');
   aiNewConvBtn.type = 'button';
   aiNewConvBtn.hidden = true;
-  const aiUploadExtDeckBtn = createElement('button', 'sd-menu-btn sd-menu-btn--subtle');
-  aiUploadExtDeckBtn.type = 'button';
-  aiUploadExtDeckBtn.hidden = true;
   const aiExtDeckInput = createElement('input');
   aiExtDeckInput.type = 'file';
   aiExtDeckInput.accept = '.pptx,.pdf';
@@ -1381,7 +1378,6 @@ async function mountStudio(root: HTMLElement): Promise<void> {
   aiDrawerActions.append(
     aiConvSelect,
     aiNewConvBtn,
-    aiUploadExtDeckBtn,
     aiExtDeckInput,
     aiModeSelect,
     aiStopBtn,
@@ -1516,8 +1512,6 @@ async function mountStudio(root: HTMLElement): Promise<void> {
     menuDecksHeading.textContent = m.menuGroupDecks;
     menuNewDeckLabel.textContent = m.menuNewDeck;
     menuOpenDeckLabel.textContent = m.menuOpenDeckFile;
-    menuOpenFolderLabel.textContent = m.menuOpenLocalFolder;
-    menuOpenFolderItem.disabled = !isLocalFolderPickerSupported();
     menuLayoutsHeading.textContent = m.menuGroupLayouts;
     menuNewLayoutLabel.textContent = m.menuNewLayout;
     menuOpenLayoutLabel.textContent = m.menuOpenLayoutFile;
@@ -1525,6 +1519,7 @@ async function mountStudio(root: HTMLElement): Promise<void> {
     menuWorkspaceDirLabel.textContent = m.menuSetWorkspaceDir;
 
     btnExportLabel.textContent = m.exportLabel;
+    btnImportLabel.textContent = m.importLabel;
     const trashCount = (workspace.trash ?? []).length;
     btnTrashLabel.textContent = trashCount > 0 ? `${m.trashLabel} (${trashCount})` : m.trashLabel;
     btnTrash.title = m.trashModalTitle;
@@ -1587,9 +1582,6 @@ async function mountStudio(root: HTMLElement): Promise<void> {
     aiDrawerTitleText.textContent = m.aiDrawerTitle;
     aiClearBtn.textContent = aiServerHistoryAvailable ? m.aiArchiveConversation : m.aiClearChat;
     aiNewConvBtn.textContent = m.aiNewConversation;
-    aiUploadExtDeckBtn.textContent = m.aiUploadExternalDeck;
-    aiUploadExtDeckBtn.title = m.aiUploadExternalDeckTooltip;
-    aiUploadExtDeckBtn.setAttribute('aria-label', m.aiUploadExternalDeckTooltip);
     aiConvSelect.setAttribute('aria-label', m.aiConversationsLabel);
     aiStopBtn.textContent = m.aiStop;
     aiModeSelect.setAttribute('aria-label', m.aiModeLabel);
@@ -3414,34 +3406,6 @@ async function mountStudio(root: HTMLElement): Promise<void> {
     openDeckFileInput.click();
   });
 
-  menuOpenFolderItem.addEventListener('click', () => {
-    closeFileMenu();
-    const m = getMessages(workspace.locale);
-    if (!isLocalFolderPickerSupported()) {
-      showToast(m.linkLocalFolderUnsupported);
-      return;
-    }
-    void pickLocalProjectFolder()
-      .then((result) => {
-        if (!result) {
-          return;
-        }
-        workspace = importExternalFolder(workspace, result.folderName, result.decks, result.layouts);
-        parsedLayouts = parseAllLayouts(workspace.layoutSources);
-        shellLayout = selectLeftTab(shellLayout, 'tree');
-        currentSlideIndex = 0;
-        selectedStageQuadId = null;
-        layoutFollowsSlide = true;
-        recompileCurrentDeck();
-        schedulePersist();
-        renderAll();
-        showToast(m.importSuccess);
-      })
-      .catch(() => {
-        showToast(m.importError);
-      });
-  });
-
   menuNewLayoutItem.addEventListener('click', () => {
     closeFileMenu();
     openNewLayoutModal();
@@ -3567,7 +3531,73 @@ async function mountStudio(root: HTMLElement): Promise<void> {
     showToast(`${m.paletteAppliedToast}: ${selectedLabel}`);
   });
 
-  function openExportImportModal(): void {
+  function createModalActionCard(
+    title: string,
+    desc: string,
+    onClick: (btn: HTMLButtonElement) => void,
+  ): HTMLButtonElement {
+    const btn = createElement('button', 'sd-export-card');
+    btn.type = 'button';
+    btn.append(
+      createElement('span', 'sd-export-card-title', title),
+      createElement('span', 'sd-export-card-desc', desc),
+    );
+    btn.addEventListener('click', () => onClick(btn));
+    return btn;
+  }
+
+  function triggerDirectExternalDeckExtract(extDeck: AIExternalDeckSummary): void {
+    if (aiStreaming) {
+      return;
+    }
+    aiDrawer.hidden = false;
+    void convertAIExternalDeckDirect(extDeck.id).then((res) => {
+      if (!res.ok) {
+        aiHistory.push({
+          role: 'assistant',
+          content:
+            workspace.locale === 'en'
+              ? `Content extraction failed: ${res.message}`
+              : `Falha ao extrair conteúdo: ${res.message}`,
+        });
+      } else {
+        const layoutsText = Object.entries(res.layoutSummary)
+          .map(([layout, count]) => `${layout} (${count})`)
+          .join(', ');
+        const assetsText =
+          res.extractedAssets.length > 0
+            ? workspace.locale === 'en'
+              ? ` · ${res.extractedAssets.length} image(s) linked`
+              : ` · ${res.extractedAssets.length} imagem(ns) vinculada(s)`
+            : '';
+        const warnText = res.warnings.length > 0 ? `\n\nAvisos: ${res.warnings.join(' ')}` : '';
+        aiHistory.push({
+          role: 'assistant',
+          content:
+            workspace.locale === 'en'
+              ? `Content extracted from \`${extDeck.fileName}\` (${res.slideCount || extDeck.slideCount} slides, 0 AI tokens${assetsText}). Base layouts: ${layoutsText}.${warnText}`
+              : `Conteúdo extraído de \`${extDeck.fileName}\` (${res.slideCount || extDeck.slideCount} slides, 0 tokens de IA${assetsText}). Layouts base: ${layoutsText}.${warnText}`,
+          proposals: [res.proposal],
+        });
+      }
+      persistAiSession();
+      renderAIMessages();
+    });
+  }
+
+  function triggerAiExternalDeckConvert(extDeck: AIExternalDeckSummary): void {
+    if (aiStreaming || !aiStatus.enabled) {
+      return;
+    }
+    aiDrawer.hidden = false;
+    const prompt =
+      workspace.locale === 'en'
+        ? `Use analisar_apresentacao_externa for "${extDeck.fileName}" (id: ${extDeck.id}) and convert it 1:1 into a validated SimpleDeck .mdx presentation without rewriting or summarizing the original slides, reusing extracted assets/* images and preserving speaker notes in :: notes.`
+        : `Use analisar_apresentacao_externa no arquivo "${extDeck.fileName}" (id: ${extDeck.id}) e converta-o 1:1 em uma apresentação SimpleDeck (.mdx) validada preservando fielmente todos os slides e textos originais (sem reescrever nem resumir), reaproveitando as imagens em assets/* e mantendo notas em :: notes.`;
+    runAiTurn({ prompt });
+  }
+
+  function openExportModal(): void {
     const m = getMessages(workspace.locale);
     const grid = createElement('div', 'sd-export-grid');
 
@@ -3577,22 +3607,7 @@ async function mountStudio(root: HTMLElement): Promise<void> {
         .pop()
         ?.replace(/\.mdx$/i, '') ?? 'apresentacao';
 
-    function createActionCard(
-      title: string,
-      desc: string,
-      onClick: (btn: HTMLButtonElement) => void,
-    ): HTMLButtonElement {
-      const btn = createElement('button', 'sd-export-card');
-      btn.type = 'button';
-      btn.append(
-        createElement('span', 'sd-export-card-title', title),
-        createElement('span', 'sd-export-card-desc', desc),
-      );
-      btn.addEventListener('click', () => onClick(btn));
-      return btn;
-    }
-
-    const pptxCard = createActionCard(m.exportPptxTitle, m.exportPptxDesc, (btn) => {
+    const pptxCard = createModalActionCard(m.exportPptxTitle, m.exportPptxDesc, (btn) => {
       btn.disabled = true;
       showToast(m.exportingStatus);
       void exportDeckToPptx({
@@ -3617,7 +3632,7 @@ async function mountStudio(root: HTMLElement): Promise<void> {
         });
     });
 
-    const pdfCard = createActionCard(m.exportPdfTitle, m.exportPdfDesc, (btn) => {
+    const pdfCard = createModalActionCard(m.exportPdfTitle, m.exportPdfDesc, (btn) => {
       btn.disabled = true;
       closeModal();
       void printDeckToPdf({
@@ -3629,7 +3644,7 @@ async function mountStudio(root: HTMLElement): Promise<void> {
       });
     });
 
-    const zipCard = createActionCard(m.exportZipTitle, m.exportZipDesc, (btn) => {
+    const zipCard = createModalActionCard(m.exportZipTitle, m.exportZipDesc, (btn) => {
       btn.disabled = true;
       showToast(m.exportingStatus);
       const deckSource = workspace.deckSources[workspace.selectedDeck] ?? '';
@@ -3662,6 +3677,14 @@ async function mountStudio(root: HTMLElement): Promise<void> {
         });
     });
 
+    grid.append(pptxCard, pdfCard, zipCard);
+    openCustomModal(m.exportModalTitle, [grid]);
+  }
+
+  function openImportModal(): void {
+    const m = getMessages(workspace.locale);
+    const grid = createElement('div', 'sd-export-grid');
+
     const fileInput = createElement('input');
     fileInput.type = 'file';
     fileInput.accept = '.zip,.simpledeck.zip,.mdx,.mdl';
@@ -3676,15 +3699,93 @@ async function mountStudio(root: HTMLElement): Promise<void> {
       handleImportedFile(file, true);
     });
 
-    const importCard = createActionCard(m.importZipTitle, m.importZipDesc, () => {
+    const importZipCard = createModalActionCard(m.importZipTitle, m.importZipDesc, () => {
       fileInput.click();
     });
 
-    grid.append(pptxCard, pdfCard, zipCard, createElement('div', 'sd-form-divider'), importCard, fileInput);
-    openCustomModal(m.exportModalTitle, [grid]);
+    const externalDeckAvailable = aiStatus.mode === 'local' || aiStatus.enabled;
+    const importPptxPdfCard = createModalActionCard(
+      m.importExternalDeckTitle,
+      externalDeckAvailable ? m.importExternalDeckDesc : m.importExternalDeckLocalOnly,
+      () => {
+        if (!externalDeckAvailable || aiStreaming) {
+          return;
+        }
+        closeModal();
+        aiExtDeckInput.click();
+      },
+    );
+    importPptxPdfCard.disabled = !externalDeckAvailable || aiStreaming;
+
+    grid.append(importZipCard, importPptxPdfCard, fileInput);
+
+    if (externalDeckAvailable && aiExternalDecks.length > 0) {
+      grid.append(createElement('div', 'sd-form-divider'));
+      const heading = createElement(
+        'div',
+        'sd-import-pending-heading',
+        m.importExternalDeckPendingHeading,
+      );
+      const list = createElement('div', 'sd-import-pending-list');
+      for (const extDeck of aiExternalDecks) {
+        const row = createElement('div', 'sd-import-pending-row');
+        const info = createElement(
+          'span',
+          'sd-import-pending-name',
+          `${extDeck.fileName} (${extDeck.slideCount} slides)`,
+        );
+        const actions = createElement('div', 'sd-import-pending-actions');
+
+        const extractBtn = createElement(
+          'button',
+          'sd-menu-btn sd-menu-btn--primary',
+          m.aiExternalDeckConvertBtn,
+        );
+        extractBtn.type = 'button';
+        extractBtn.disabled = aiStreaming;
+        extractBtn.addEventListener('click', () => {
+          closeModal();
+          triggerDirectExternalDeckExtract(extDeck);
+        });
+
+        const aiBtn = createElement(
+          'button',
+          'sd-menu-btn sd-menu-btn--subtle',
+          m.aiExternalDeckConvertAiBtn,
+        );
+        aiBtn.type = 'button';
+        aiBtn.hidden = !aiStatus.enabled;
+        aiBtn.disabled = aiStreaming;
+        aiBtn.addEventListener('click', () => {
+          closeModal();
+          triggerAiExternalDeckConvert(extDeck);
+        });
+
+        const rmBtn = createElement('button', 'sd-menu-btn sd-menu-btn--subtle', '×');
+        rmBtn.type = 'button';
+        rmBtn.setAttribute('aria-label', `Remover ${extDeck.fileName}`);
+        rmBtn.addEventListener('click', () => {
+          void removeAIExternalDeck(extDeck.id).then((res) => {
+            if (res.ok) {
+              aiExternalDecks = res.decks;
+              renderReferenceDirsBar();
+              openImportModal();
+            }
+          });
+        });
+
+        actions.append(extractBtn, aiBtn, rmBtn);
+        row.append(info, actions);
+        list.append(row);
+      }
+      grid.append(heading, list);
+    }
+
+    openCustomModal(m.importModalTitle, [grid]);
   }
 
-  btnExport.addEventListener('click', openExportImportModal);
+  btnExport.addEventListener('click', openExportModal);
+  btnImport.addEventListener('click', openImportModal);
   btnTrash.addEventListener('click', openTrashModal);
 
   btnPresent.addEventListener('click', launchFullscreenPresentation);
@@ -4192,7 +4293,6 @@ async function mountStudio(root: HTMLElement): Promise<void> {
   });
 
   function updateAiStatusBadge(): void {
-    aiUploadExtDeckBtn.hidden = !(aiStatus.mode === 'local' || aiStatus.enabled);
     if (aiStatus.enabled) {
       aiStatusPill.textContent = aiStatus.model ?? aiStatus.provider ?? 'IA Ativa';
     } else if (aiStatus.mode === 'vps') {
@@ -4964,47 +5064,7 @@ async function mountStudio(root: HTMLElement): Promise<void> {
             ? 'Instant content extraction (text, tables, images, and notes, $0, no AI)'
             : 'Extratora rápida de conteúdo (textos, tabelas, imagens e notas, $0, sem IA)';
         convertBtn.addEventListener('click', () => {
-          if (aiStreaming) {
-            return;
-          }
-          convertBtn.disabled = true;
-          void convertAIExternalDeckDirect(extDeck.id)
-            .then((res) => {
-              if (!res.ok) {
-                aiHistory.push({
-                  role: 'assistant',
-                  content:
-                    workspace.locale === 'en'
-                      ? `Content extraction failed: ${res.message}`
-                      : `Falha ao extrair conteúdo: ${res.message}`,
-                });
-              } else {
-                const layoutsText = Object.entries(res.layoutSummary)
-                  .map(([layout, count]) => `${layout} (${count})`)
-                  .join(', ');
-                const assetsText =
-                  res.extractedAssets.length > 0
-                    ? workspace.locale === 'en'
-                      ? ` · ${res.extractedAssets.length} image(s) linked`
-                      : ` · ${res.extractedAssets.length} imagem(ns) vinculada(s)`
-                    : '';
-                const warnText =
-                  res.warnings.length > 0 ? `\n\nAvisos: ${res.warnings.join(' ')}` : '';
-                aiHistory.push({
-                  role: 'assistant',
-                  content:
-                    workspace.locale === 'en'
-                      ? `Content extracted from \`${extDeck.fileName}\` (${res.slideCount || extDeck.slideCount} slides, 0 AI tokens${assetsText}). Base layouts: ${layoutsText}.${warnText}`
-                      : `Conteúdo extraído de \`${extDeck.fileName}\` (${res.slideCount || extDeck.slideCount} slides, 0 tokens de IA${assetsText}). Layouts base: ${layoutsText}.${warnText}`,
-                  proposals: [res.proposal],
-                });
-              }
-              persistAiSession();
-              renderAIMessages();
-            })
-            .finally(() => {
-              convertBtn.disabled = aiStreaming;
-            });
+          triggerDirectExternalDeckExtract(extDeck);
         });
 
         const convertAiBtn = createElement(
@@ -5020,14 +5080,7 @@ async function mountStudio(root: HTMLElement): Promise<void> {
             ? 'Optional: convert/adapt with AI assistant'
             : 'Opcional: converter ou adaptar usando o assistente de IA';
         convertAiBtn.addEventListener('click', () => {
-          if (aiStreaming || !aiStatus.enabled) {
-            return;
-          }
-          const prompt =
-            workspace.locale === 'en'
-              ? `Use analisar_apresentacao_externa for "${extDeck.fileName}" (id: ${extDeck.id}) and convert it 1:1 into a validated SimpleDeck .mdx presentation without rewriting or summarizing the original slides, reusing extracted assets/* images and preserving speaker notes in :: notes.`
-              : `Use analisar_apresentacao_externa no arquivo "${extDeck.fileName}" (id: ${extDeck.id}) e converta-o 1:1 em uma apresentação SimpleDeck (.mdx) validada preservando fielmente todos os slides e textos originais (sem reescrever nem resumir), reaproveitando as imagens em assets/* e mantendo notas em :: notes.`;
-          runAiTurn({ prompt });
+          triggerAiExternalDeckConvert(extDeck);
         });
 
         const rmBtn = createElement('button', 'sd-ai-refdir-remove', '×');
@@ -5063,13 +5116,6 @@ async function mountStudio(root: HTMLElement): Promise<void> {
       renderReferenceDirsBar();
     }
   }
-
-  aiUploadExtDeckBtn.addEventListener('click', () => {
-    if (!(aiStatus.mode === 'local' || aiStatus.enabled) || aiStreaming) {
-      return;
-    }
-    aiExtDeckInput.click();
-  });
 
   aiExtDeckInput.addEventListener('change', () => {
     const file = aiExtDeckInput.files?.[0];
