@@ -1,0 +1,68 @@
+# SimpleDecks — Docker Compose opcional (Spec 06 / ADR-005)
+#
+# Dois modos prontos para uso (sempre com bind em 127.0.0.1 no host):
+#   1) Modo Pessoal Local-First (padrao — pasta real .mdx/.mdl + SQLite auxiliar):
+#      docker compose up -d --build
+#      Acesse: http://127.0.0.1:3000
+#
+#   2) Modo Vitrine Publica Stateless (APP_MODE=vps, AI_ENABLED=false, read-only):
+#      docker compose --profile vps up -d --build simpledecks-vps
+#      Acesse: http://127.0.0.1:8080  (e /landing/)
+
+services:
+  simpledecks:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: simpledecks:local
+    container_name: simpledecks-local
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${SIMPLEDECKS_PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      APP_MODE: local
+      HOST: 0.0.0.0
+      PORT: "3000"
+      SIMPLEDECKS_WORKSPACE_DIR: /data/workspace
+      SIMPLEDECKS_WORKSPACE_CONFIG_PATH: /data/workspace-config.json
+      ASSETS_DIR: /data/assets
+      AI_HISTORY_DB_PATH: /data/ai-conversations.sqlite
+      AI_REFERENCE_DIRS_PATH: /data/reference-dirs.json
+      AI_ENABLED: ${AI_ENABLED:-false}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-deepseek/deepseek-v4.1-flash}
+    volumes:
+      - ${SIMPLEDECKS_DATA_DIR:-./.local-data/docker-data}:/data
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+
+  simpledecks-vps:
+    profiles:
+      - vps
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: simpledecks:vps
+    container_name: simpledecks-vps
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${SIMPLEDECKS_VPS_PORT:-8080}:3000"
+    environment:
+      NODE_ENV: production
+      APP_MODE: vps
+      HOST: 0.0.0.0
+      PORT: "3000"
+      AI_ENABLED: "false"
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://127.0.0.1:8080}
+    read_only: true
+    tmpfs:
+      - /tmp:noexec,nosuid,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m

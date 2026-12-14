@@ -124,6 +124,13 @@ npm run start:local    # inicia backend (127.0.0.1:3000) + estúdio (127.0.0.1:5
 
 Abra `http://127.0.0.1:5173` no navegador e experimente também a pasta **`modelos-prontos`** (roteiros executivos, orçamento, produto, tecnologia e aula funcionando 100% sem IA).
 
+Se preferir rodar via **Docker Compose** (modo pessoal com pasta real montada ou vitrine pública stateless), consulte o [Guia de Self-Hosting (Ubuntu + Docker)](docs/operacao/self-hosting-ubuntu.md):
+
+```bash
+docker compose up -d --build                                    # modo pessoal em http://127.0.0.1:3000
+docker compose --profile vps up -d --build simpledecks-vps      # vitrine stateless em http://127.0.0.1:8080
+```
+
 Para rodar a suíte completa de verificação (`typecheck`, `lint`, testes, build, privacidade e `gitleaks`):
 
 ```bash
@@ -141,14 +148,17 @@ simpledecks/
 │   ├── render/       # Palco virtual 1920×1080 / 1440×1080, Mermaid sanitizado e tela cheia (F5)
 │   ├── editor/       # Histórico Undo/Redo e localizador Click-to-Source (.mdx / .mdl)
 │   ├── export/       # Exportadores PPTX editável, PDF print e .simpledeck.zip com assets/*
-│   ├── storage/      # Persistência local (IndexedDB), pastas por projeto e lixeira
+│   ├── storage/      # Persistência local (pasta real + SQLite via backend local; fallback IndexedDB na VPS)
 │   ├── ui/           # Shell simétrico, superfícies de editor, ícones e seletor visual de layouts
 │   └── i18n/         # Interface bilíngue PT-BR / EN
 ├── server/           # Backend Node.js 22 modular (workspace pasta+SQLite, assets, AI gateway, extrator PPTX/PDF)
 ├── specs/            # Especificações executáveis (Spec-Driven Development)
 ├── docs/             # ADRs, Plano Mestre SDD e guia de setup local
 ├── public/           # Logo oficial, favicon e avatar
-└── scripts/          # verify.sh (porta única Local = CI), start-local.sh, backup/restore
+├── deploy/           # systemd hardened (ProtectSystem=strict), Caddyfile e release.sh com rollback
+├── Dockerfile        # Build multi-stage Node 22 Alpine (usuário não-root + healthcheck /readyz)
+├── compose.yml       # Docker Compose opcional (modo pessoal local-first e perfil vps stateless)
+└── scripts/          # verify.sh (porta única Local = CI) e start-local.sh
 ```
 
 ---
@@ -157,6 +167,7 @@ simpledecks/
 
 - [**Guia Completo de Funcionalidades (com capturas de tela)**](docs/GUIA_FUNCIONALIDADES.md)
 - [Guia de Setup Local](docs/operacao/setup-local.md)
+- [Guia Público de Self-Hosting (Ubuntu + Docker)](docs/operacao/self-hosting-ubuntu.md)
 - [Como Contribuir (PT / EN)](CONTRIBUTING.md)
 - [Código de Conduta](CODE_OF_CONDUCT.md)
 - [Política de Segurança](SECURITY.md)

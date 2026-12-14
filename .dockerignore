@@ -1,0 +1,36 @@
+# Controle de versao e metadados
+.git
+.gitignore
+.github
+
+# Documentacao privada e segredos (NUNCA incluir no contexto de build)
+interno
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Dependencias e artefatos gerados localmente
+node_modules
+dist
+dist-server
+delivery
+coverage
+*.tsbuildinfo
+
+# Dados locais, bancos e logs
+.local-data
+tmp
+*.sqlite
+*.sqlite3
+*.db
+*.log
+
+# Documentacao e fixtures desnecessarias na imagem runtime
+docs
+specs
+fixtures
+*.md

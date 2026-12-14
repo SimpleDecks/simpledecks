@@ -47,3 +47,15 @@ Tanto no computador local quanto no GitHub Actions, **um único script** executa
 - **Continuidade e Portabilidade:**
   - **Modo Local (Modelo 3):** apresentações vivem como arquivos texto reais `.mdx`/`.mdl` + `.simpledecks/state.sqlite` na pasta de trabalho escolhida pelo usuário, compatível com Git, Syncthing e backup convencional de arquivos, além de pacotes `.simpledeck.zip`.
   - **Modo VPS Pública:** serviço 100% stateless (zero banco de dados para backup ou migração); recuperação consiste em ativar qualquer tag validada via `deploy/release.sh`.
+
+---
+
+## 4. Self-Hosting Ubuntu e Container Opcional (`Dockerfile` / `compose.yml`)
+
+- **Guia público (`docs/operacao/self-hosting-ubuntu.md`):**
+  - Cobre os dois caminhos recomendados em Ubuntu 22.04/24.04 LTS:
+    1. **Nativo (`Node 22 + systemd + Caddy`):** instalação leve (~25 MB RAM) usando `deploy/simpledeck-web.service` (`ProtectSystem=strict`, usuário dedicado `simpledeck`, loopback `127.0.0.1:3000`) e `deploy/Caddyfile` (HTTPS automático, bloqueio `/metrics` → `403`, remoção do header `Server`), atendendo tanto vitrine pública stateless (`APP_MODE=vps`, `AI_ENABLED=false`) quanto instância pessoal privada (`APP_MODE=local`).
+    2. **Container (`Docker` / `Docker Compose`):** build multi-stage (`Dockerfile`) em imagem enxuta `node:22-alpine` executando como usuário não-root (`node`), com `HEALTHCHECK` nativo contra `/readyz` e `.dockerignore` bloqueando `.env`, `.local-data/`, `interno/` e `.git/`.
+- **`compose.yml` com dois perfis claros (bind restrito a `127.0.0.1` no host):**
+  - **Serviço padrão (`simpledecks`):** modo pessoal `APP_MODE=local` com volume montado em `/data` (`/data/workspace`, `/data/assets`, SQLite auxiliar em `/data/workspace/.simpledecks/state.sqlite`), `cap_drop: [ALL]` e `no-new-privileges:true`.
+  - **Perfil `vps` (`simpledecks-vps`):** modo vitrine pública `APP_MODE=vps` (`AI_ENABLED=false`), filesystem raiz **`read_only: true`** + `tmpfs: [/tmp]`, `cap_drop: [ALL]` e `no-new-privileges:true` — zero escrita em disco garantida pelo kernel.
