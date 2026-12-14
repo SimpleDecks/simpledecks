@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -221,5 +221,51 @@ describe('Backend Modular — Observabilidade, Segurança, Workspace Modelo 3 e 
 
     const vpsConvList = await fetch(`${vpsUrl}/api/ai/conversations`);
     expect(vpsConvList.status).toBe(403);
+  });
+
+  it('redireciona /landing para /landing/ (301), serve CSS/JS e aceita HEAD em arquivos estáticos', async () => {
+    const tempDist = mkdtempSync(join(tmpdir(), 'simpledecks-dist-test-'));
+    tempDirs.push(tempDist);
+    writeFileSync(join(tempDist, 'index.html'), '<!doctype html><title>Studio</title>', 'utf8');
+
+    const vpsConfig = parseServerConfig({ APP_MODE: 'vps' });
+    const server = createSimpleDeckServer({
+      config: vpsConfig,
+      staticDistDir: tempDist,
+      logSink: () => undefined,
+    });
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+    const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+    // /landing sem barra redireciona 301 para /landing/ preservando query string
+    const redirectRes = await fetch(`${baseUrl}/landing?ref=demo`, { redirect: 'manual' });
+    expect(redirectRes.status).toBe(301);
+    expect(redirectRes.headers.get('location')).toBe('/landing/?ref=demo');
+
+    // /landing/ serve HTML e ./landing.css + ./landing.js resolvem em /landing/*
+    const landingHtml = await fetch(`${baseUrl}/landing/`);
+    expect(landingHtml.status).toBe(200);
+    expect(landingHtml.headers.get('content-type')).toContain('text/html');
+    expect(await landingHtml.text()).toContain('SimpleDecks');
+
+    const landingCss = await fetch(`${baseUrl}/landing/landing.css`);
+    expect(landingCss.status).toBe(200);
+    expect(landingCss.headers.get('content-type')).toContain('text/css');
+
+    const landingJs = await fetch(`${baseUrl}/landing/landing.js`);
+    expect(landingJs.status).toBe(200);
+    expect(landingJs.headers.get('content-type')).toContain('application/javascript');
+
+    // HEAD funciona tanto em /landing/ quanto em / (dist)
+    const headLanding = await fetch(`${baseUrl}/landing/`, { method: 'HEAD' });
+    expect(headLanding.status).toBe(200);
+    expect(headLanding.headers.get('content-type')).toContain('text/html');
+    expect(await headLanding.text()).toBe('');
+
+    const headRoot = await fetch(`${baseUrl}/`, { method: 'HEAD' });
+    expect(headRoot.status).toBe(200);
+    expect(headRoot.headers.get('content-type')).toContain('text/html');
+    expect(await headRoot.text()).toBe('');
   });
 });

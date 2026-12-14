@@ -1272,14 +1272,21 @@ export function createSimpleDeckServer(deps: AppDependencies): Server {
       // ----------------------------------------------------------------------
       // Arquivos Estáticos Seguros (landing/ e dist/ em modo produção/VPS)
       // ----------------------------------------------------------------------
-      if (method === 'GET' && !pathname.startsWith('/api/')) {
-        if (pathname === '/landing' || pathname.startsWith('/landing/')) {
-          const subpath = pathname === '/landing' ? '/' : pathname.slice('/landing'.length);
+      if ((method === 'GET' || method === 'HEAD') && !pathname.startsWith('/api/')) {
+        if (pathname === '/landing') {
+          res.statusCode = 301;
+          res.setHeader('Location', `/landing/${parsedUrl.search}`);
+          res.end();
+          return;
+        }
+        if (pathname.startsWith('/landing/')) {
+          const subpath = pathname.slice('/landing'.length);
           const asset = resolveSafeStaticFile(staticLandingDir, subpath);
           if (asset) {
             res.statusCode = 200;
             res.setHeader('Content-Type', asset.contentType);
-            res.end(asset.body);
+            res.setHeader('Content-Length', String(asset.body.byteLength));
+            res.end(method === 'HEAD' ? undefined : asset.body);
             return;
           }
         } else {
@@ -1287,7 +1294,8 @@ export function createSimpleDeckServer(deps: AppDependencies): Server {
           if (asset) {
             res.statusCode = 200;
             res.setHeader('Content-Type', asset.contentType);
-            res.end(asset.body);
+            res.setHeader('Content-Length', String(asset.body.byteLength));
+            res.end(method === 'HEAD' ? undefined : asset.body);
             return;
           }
         }

@@ -24,7 +24,7 @@ Cada módulo possui contrato explícito, rotas isoladas e testes independentes (
 1. **`core/`:**
    - Validação *fail-fast* das variáveis de ambiente no boot (`APP_MODE`, `PORT`, `HOST`, `AI_TIMEOUT_MS`).
    - Em `APP_MODE=vps`, defaults de persistência local (`aiHistoryDbPath`, `assetsDir`, `referenceDirsPath`, `workspaceDir`, `workspaceConfigPath`) assumem `:memory:` para operar com zero escrita em disco sob `ProtectSystem=strict` do `systemd`.
-   - Middleware de `request_id` (UUID), headers de segurança (`Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `X-Frame-Options: DENY`), logger JSON estruturado e serviço seguro de arquivos estáticos (`dist/` e `/landing`).
+   - Middleware de `request_id` (UUID), headers de segurança (`Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `X-Frame-Options: DENY`), logger JSON estruturado e serviço seguro de arquivos estáticos (`GET`/`HEAD` em `dist/` e `/landing/`, com redirecionamento `301` de `/landing` para `/landing/` preservando query string para resolução correta de assets relativos).
 2. **`workspace/` (Modelo 3 — Pasta Real + SQLite auxiliar):**
    - `SIMPLEDECKS_WORKSPACE_DIR`: pasta real padrão para projetos (`.mdx`) e layouts customizados (`<projeto>/layouts/*.mdl`), default `.local-data/workspace` (suporta `~`).
    - `SIMPLEDECKS_WORKSPACE_CONFIG_PATH`: JSON (`0600`, default `.local-data/workspace-config.json`) persistindo a pasta escolhida pela interface (`Arquivo ▾ → Definir pasta de trabalho...`).

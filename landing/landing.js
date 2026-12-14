@@ -20,7 +20,7 @@ const STRINGS = {
     card4Body:
       'Frontmatter YAML grava o default_layout no próprio .mdx. Exporte e reimporte decks completos com todos os layouts .mdl e assets sem perder um byte.',
     lsdTitle: 'Como funciona em 15 segundos',
-    footerText: 'SimpleDeck Web · Licença MIT · Spec-Driven Development',
+    footerText: 'SimpleDecks · Licença MIT · Spec-Driven Development',
   },
   en: {
     ctaOpen: 'Open Studio',
@@ -43,7 +43,7 @@ const STRINGS = {
     card4Body:
       'YAML frontmatter binds default_layout inside each .mdx. Export and re-import decks with all referenced .mdl layouts and assets byte-for-byte.',
     lsdTitle: 'How it works in 15 seconds',
-    footerText: 'SimpleDeck Web · MIT License · Spec-Driven Development',
+    footerText: 'SimpleDecks · MIT License · Spec-Driven Development',
   },
 };
 

@@ -10,7 +10,7 @@ describe('Servimento seguro de arquivos estáticos (Spec 06)', () => {
     const file = resolveSafeStaticFile(LANDING_DIR, '/');
     expect(file).not.toBeNull();
     expect(file?.contentType).toBe('text/html; charset=utf-8');
-    expect(file?.body.toString('utf8')).toContain('SimpleDeck Web');
+    expect(file?.body.toString('utf8')).toContain('SimpleDecks');
   });
 
   it('bloqueia tentativas de path traversal e bytes nulos', () => {
