@@ -264,7 +264,7 @@ const PT_MESSAGES: Messages = {
   collapseEditor: 'Recolher editor',
   expandEditor: 'Expandir editor (.mdx / .mdl)',
   resizeEditorLabel: 'Redimensionar editor lateral direito',
-  phaseBadge: 'v0.1.0 · SDD',
+  phaseBadge: 'v0.1.1 · SDD',
   newProject: 'Novo Projeto',
   newDeck: 'Novo Deck',
   editor: 'Editor',
@@ -280,7 +280,7 @@ const PT_MESSAGES: Messages = {
   layoutAppliedToast: 'Layout aplicado no slide',
   paletteAppliedToast: 'Paleta aplicada na apresentação',
   addDeck: 'Deck',
-  appVersion: 'v0.1.0',
+  appVersion: 'v0.1.1',
   aiWorkingStatus: 'IA trabalhando...',
   aiThinkingLabel: 'Processando pedido...',
   defaultLayout: 'Layout Padrão',
@@ -489,7 +489,7 @@ const PT_MESSAGES: Messages = {
   aiCheckpointStopped: 'Interrompido pelo usuário',
   aiCheckpointHighCostWarn: 'Atenção: custo projetado alto para o progresso atual',
   aiDisabledHint:
-    'Assistente IA desabilitado neste modo (ou servidor local não iniciado). Para usar localmente, configure OPENROUTER_API_KEY e rode npm run server.',
+    'Assistente IA desabilitado neste modo (ou servidor local não iniciado). Para usar localmente, copie .env.example para .env, adicione OPENROUTER_API_KEY e rode npm run start:local.',
 };
 
 const EN_MESSAGES: Messages = {
@@ -518,7 +518,7 @@ const EN_MESSAGES: Messages = {
   collapseEditor: 'Collapse editor',
   expandEditor: 'Expand editor (.mdx / .mdl)',
   resizeEditorLabel: 'Resize right editor sidebar',
-  phaseBadge: 'v0.1.0 · SDD',
+  phaseBadge: 'v0.1.1 · SDD',
   newProject: 'New Project',
   newDeck: 'New Deck',
   editor: 'Editor',
@@ -534,7 +534,7 @@ const EN_MESSAGES: Messages = {
   layoutAppliedToast: 'Layout applied to slide',
   paletteAppliedToast: 'Palette applied to presentation',
   addDeck: 'Deck',
-  appVersion: 'v0.1.0',
+  appVersion: 'v0.1.1',
   aiWorkingStatus: 'AI working...',
   aiThinkingLabel: 'Processing request...',
   defaultLayout: 'Default Layout',
@@ -743,7 +743,7 @@ const EN_MESSAGES: Messages = {
   aiCheckpointStopped: 'Stopped by user',
   aiCheckpointHighCostWarn: 'Warning: high projected cost for current progress',
   aiDisabledHint:
-    'AI assistant is disabled in this mode (or local server is not running). To use locally, set OPENROUTER_API_KEY and run npm run server.',
+    'AI assistant is disabled in this mode (or local server is not running). To use locally, copy .env.example to .env, set OPENROUTER_API_KEY, and run npm run start:local.',
 };
 
 export const MESSAGES_BY_LOCALE: Readonly<Record<Locale, Messages>> = {

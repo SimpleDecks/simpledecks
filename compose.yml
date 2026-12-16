@@ -29,7 +29,7 @@ services:
       ASSETS_DIR: /data/assets
       AI_HISTORY_DB_PATH: /data/ai-conversations.sqlite
       AI_REFERENCE_DIRS_PATH: /data/reference-dirs.json
-      AI_ENABLED: ${AI_ENABLED:-false}
+      AI_ENABLED: ${AI_ENABLED:-}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       OPENROUTER_MODEL: ${OPENROUTER_MODEL:-deepseek/deepseek-v4.1-flash}
     volumes:
