@@ -94,9 +94,38 @@ export function createCodeEditorSurface(): CodeEditorSurface {
 
   let highlightedLines: readonly number[] = [];
 
+  /**
+   * Garante que a caixa do backdrop tenha exatamente a mesma largura útil
+   * (`clientWidth`) e altura (`clientHeight`) do `<textarea>` — descontando a
+   * barra de rolagem vertical — para que quebras de linha (`pre-wrap`) fiquem
+   * 100% alinhadas pixel a pixel entre destaque e texto editável.
+   */
+  function syncBackdropMetrics(): void {
+    if (textarea.clientWidth > 0) {
+      const targetWidth = `${textarea.clientWidth}px`;
+      if (backdrop.style.width !== targetWidth) {
+        backdrop.style.width = targetWidth;
+      }
+    }
+    if (textarea.clientHeight > 0) {
+      const targetHeight = `${textarea.clientHeight}px`;
+      if (backdrop.style.height !== targetHeight) {
+        backdrop.style.height = targetHeight;
+      }
+    }
+  }
+
   function syncBackdropScroll(): void {
+    syncBackdropMetrics();
     backdrop.scrollTop = textarea.scrollTop;
     backdrop.scrollLeft = textarea.scrollLeft;
+  }
+
+  if (typeof ResizeObserver === 'function') {
+    const ro = new ResizeObserver(() => {
+      syncBackdropScroll();
+    });
+    ro.observe(textarea);
   }
 
   function renderBackdrop(): void {
@@ -104,6 +133,7 @@ export function createCodeEditorSurface(): CodeEditorSurface {
     if (highlightedLines.length === 0) {
       return;
     }
+    syncBackdropMetrics();
     const highlightSet = new Set(highlightedLines);
     const lines = textarea.value.split('\n');
     const frag = document.createDocumentFragment();
@@ -116,7 +146,7 @@ export function createCodeEditorSurface(): CodeEditorSurface {
         const mark = document.createElement('span');
         mark.className = 'sd-code-hl';
         mark.dataset['line'] = String(lineNum);
-        // Linha vazia destacada precisa de um espaço não-quebrável para manter altura visual
+        // Linha vazia destacada precisa de um espaço para manter altura visual
         mark.textContent = lineText.length > 0 ? lineText : ' ';
         frag.append(mark);
         if (suffix) {
@@ -126,6 +156,9 @@ export function createCodeEditorSurface(): CodeEditorSurface {
         frag.append(document.createTextNode(lineText + suffix));
       }
     }
+
+    // Garante que o scrollHeight do backdrop nunca seja menor que o do textarea no final do arquivo
+    frag.append(document.createTextNode('\n '));
 
     backdrop.append(frag);
     syncBackdropScroll();
@@ -178,7 +211,7 @@ export function createCodeEditorSurface(): CodeEditorSurface {
     const primaryEl =
       backdrop.querySelector<HTMLElement>(`.sd-code-hl[data-line="${match.startLine}"]`) ??
       backdrop.querySelector<HTMLElement>('.sd-code-hl');
-    if (primaryEl && primaryEl.offsetTop > 0) {
+    if (primaryEl && (primaryEl.offsetTop > 0 || match.startLine === 1)) {
       const targetScroll = Math.max(0, primaryEl.offsetTop - Math.max(40, textarea.clientHeight * 0.28));
       textarea.scrollTop = targetScroll;
       syncBackdropScroll();
@@ -190,6 +223,12 @@ export function createCodeEditorSurface(): CodeEditorSurface {
       );
       textarea.scrollTop = targetScroll;
       syncBackdropScroll();
+    }
+
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => {
+        syncBackdropScroll();
+      });
     }
   }
 

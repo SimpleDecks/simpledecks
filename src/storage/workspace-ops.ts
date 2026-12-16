@@ -1474,11 +1474,11 @@ function scanOrRewriteLayoutRefsInMdx(
         inFrontmatter = false;
         return line;
       }
-      const dlMatch = /^(\s*default_layout\s*:\s*)(.+?)(\s*)$/i.exec(line);
-      if (dlMatch && (dlMatch[2] ?? '').trim() === oldLayoutName) {
+      const dlMatch = /^(\s*default_layout\s*:\s*)(['"]?)(.+?)\2(\s*)$/i.exec(line);
+      if (dlMatch && (dlMatch[3] ?? '').trim() === oldLayoutName) {
         matches += 1;
         return newLayoutName !== undefined
-          ? `${dlMatch[1] ?? ''}${newLayoutName}${dlMatch[3] ?? ''}`
+          ? `${dlMatch[1] ?? ''}${dlMatch[2] ?? ''}${newLayoutName}${dlMatch[2] ?? ''}${dlMatch[4] ?? ''}`
           : line;
       }
       return line;
@@ -1667,6 +1667,361 @@ export function renameDeck(
       deckFolders: nextFolders,
       deckSources: nextSources,
       selectedDeck: snapshot.selectedDeck === oldDeckKey ? newDeckKey : snapshot.selectedDeck,
+    },
+  };
+}
+
+export type CreateEmptyProjectFolderResult =
+  | {
+      readonly ok: true;
+      readonly snapshot: WorkspaceSnapshot;
+      readonly folder: ExplorerFolder;
+    }
+  | { readonly ok: false; readonly reason: 'EMPTY_NAME' | 'DUPLICATE' };
+
+/**
+ * Cria uma nova pasta de projeto vazia (sem criar apresentação inicial automática),
+ * pronta para receber apresentações criadas depois ou migradas de outra pasta.
+ */
+export function createEmptyProjectFolder(
+  snapshot: WorkspaceSnapshot,
+  rawFolderName: string,
+): CreateEmptyProjectFolderResult {
+  const trimmed = rawFolderName.trim();
+  if (trimmed.length === 0) {
+    return { ok: false, reason: 'EMPTY_NAME' };
+  }
+  const folderName = slugifySegment(trimmed, 'novo-projeto');
+  if (snapshot.deckFolders.some((f) => f.name.toLowerCase() === folderName.toLowerCase())) {
+    return { ok: false, reason: 'DUPLICATE' };
+  }
+
+  let folderId = `proj-${folderName}`;
+  let suffix = 2;
+  const existingIds = new Set(snapshot.deckFolders.map((f) => f.id));
+  while (existingIds.has(folderId)) {
+    folderId = `proj-${folderName}-${suffix}`;
+    suffix += 1;
+  }
+
+  const folder: ExplorerFolder = {
+    id: folderId,
+    name: folderName,
+    pinned: true,
+    expanded: true,
+    files: [],
+  };
+
+  return {
+    ok: true,
+    folder,
+    snapshot: {
+      ...snapshot,
+      deckFolders: [...snapshot.deckFolders, folder],
+    },
+  };
+}
+
+/**
+ * Extrai, em ordem de aparição e sem duplicatas, todos os layouts referenciados
+ * no frontmatter (`default_layout:`) e em diretivas `:: layout` / `:: template`
+ * de um arquivo `.mdx` (ignorando cercas de código).
+ */
+export function extractReferencedLayoutsFromMdx(mdxSource: string): readonly string[] {
+  const lines = mdxSource.replace(/\r\n/g, '\n').split('\n');
+  const refs: string[] = [];
+  const seen = new Set<string>();
+  let inFrontmatter = lines.length >= 3 && (lines[0] ?? '').trim() === '---';
+  let fenceChar: string | null = null;
+  let fenceLen = 0;
+
+  const pushRef = (raw: string): void => {
+    const cleaned = raw.trim().replace(/^['"]|['"]$/g, '').trim();
+    if (cleaned.length > 0 && !seen.has(cleaned)) {
+      seen.add(cleaned);
+      refs.push(cleaned);
+    }
+  };
+
+  for (let idx = 0; idx < lines.length; idx += 1) {
+    const line = lines[idx] ?? '';
+    const trimmed = line.trim();
+
+    if (inFrontmatter) {
+      if (idx > 0 && trimmed === '---') {
+        inFrontmatter = false;
+        continue;
+      }
+      const dlMatch = /^\s*default_layout\s*:\s*(.+?)\s*$/i.exec(line);
+      if (dlMatch && dlMatch[1]) {
+        pushRef(dlMatch[1]);
+      }
+      continue;
+    }
+
+    if (fenceChar !== null) {
+      if (trimmed.length >= fenceLen && [...trimmed].every((ch) => ch === fenceChar)) {
+        fenceChar = null;
+        fenceLen = 0;
+      }
+      continue;
+    }
+
+    const fenceMatch = /^(`{3,}|~{3,})/.exec(trimmed);
+    if (fenceMatch) {
+      const marker = fenceMatch[1] ?? '```';
+      fenceChar = marker[0] ?? '`';
+      fenceLen = marker.length;
+      continue;
+    }
+
+    const dirMatch = /^\s*::\s*(?:layout|template)\s+(.+?)\s*$/i.exec(line);
+    if (dirMatch && dirMatch[1]) {
+      pushRef(dirMatch[1]);
+    }
+  }
+
+  return refs;
+}
+
+export interface DeckMigrationLayoutPlan {
+  /** Layouts customizados exclusivos deste deck: serão movidos mantendo o nome. */
+  readonly movedLayouts: readonly string[];
+  /** Layouts customizados também usados por outros decks: serão clonados para o destino. */
+  readonly clonedLayouts: readonly string[];
+  /** Layouts customizados que já pertencem à pasta irmã de layouts do destino. */
+  readonly alreadyInTargetLayouts: readonly string[];
+  /** Layouts oficiais (`Layouts SimpleDecks`), globais a qualquer projeto. */
+  readonly builtinLayouts: readonly string[];
+}
+
+export function inspectDeckMigrationLayouts(
+  snapshot: WorkspaceSnapshot,
+  deckKey: string,
+  targetFolderName?: string,
+): DeckMigrationLayoutPlan {
+  const mdxSource = snapshot.deckSources[deckKey];
+  if (typeof mdxSource !== 'string') {
+    return {
+      movedLayouts: [],
+      clonedLayouts: [],
+      alreadyInTargetLayouts: [],
+      builtinLayouts: [],
+    };
+  }
+
+  const refs = extractReferencedLayoutsFromMdx(mdxSource);
+  const targetLayoutFolder =
+    targetFolderName && targetFolderName.trim().length > 0
+      ? findProjectLayoutFolder(snapshot, targetFolderName)
+      : null;
+  const targetFolderFileSet = new Set(targetLayoutFolder?.files ?? []);
+
+  const movedLayouts: string[] = [];
+  const clonedLayouts: string[] = [];
+  const alreadyInTargetLayouts: string[] = [];
+  const builtinLayouts: string[] = [];
+
+  for (const ref of refs) {
+    if (isBuiltinLayout(ref)) {
+      builtinLayouts.push(ref);
+      continue;
+    }
+    if (!(ref in snapshot.layoutSources)) {
+      continue;
+    }
+    if (targetFolderFileSet.has(ref)) {
+      alreadyInTargetLayouts.push(ref);
+      continue;
+    }
+    const otherUsages = findDecksReferencingLayout(snapshot, ref).filter(
+      (impact) => impact.deckKey !== deckKey,
+    );
+    if (otherUsages.length > 0) {
+      clonedLayouts.push(ref);
+    } else {
+      movedLayouts.push(ref);
+    }
+  }
+
+  return {
+    movedLayouts,
+    clonedLayouts,
+    alreadyInTargetLayouts,
+    builtinLayouts,
+  };
+}
+
+export interface MoveDeckToFolderInput {
+  readonly deckKey: string;
+  readonly destinationMode: 'existing' | 'new';
+  readonly existingFolderId?: string;
+  readonly newFolderName?: string;
+}
+
+export interface ClonedLayoutMapping {
+  readonly from: string;
+  readonly to: string;
+}
+
+export type MoveDeckToFolderResult =
+  | {
+      readonly ok: true;
+      readonly snapshot: WorkspaceSnapshot;
+      readonly oldDeckKey: string;
+      readonly newDeckKey: string;
+      readonly targetFolderName: string;
+      readonly movedLayouts: readonly string[];
+      readonly clonedLayouts: readonly ClonedLayoutMapping[];
+    }
+  | {
+      readonly ok: false;
+      readonly reason:
+        | 'NOT_FOUND'
+        | 'INVALID_TARGET_FOLDER'
+        | 'DUPLICATE_FOLDER'
+        | 'SAME_FOLDER'
+        | 'DUPLICATE_DECK';
+    };
+
+/**
+ * Migra uma apresentação `.mdx` para outra pasta (existente ou criada no ato),
+ * levando automaticamente os layouts customizados necessários para a pasta
+ * irmã de layouts do destino (`<destino>/layouts/` no disco):
+ * - Layouts exclusivos do deck são movidos preservando o nome.
+ * - Layouts compartilhados com outros decks são clonados para o destino e as
+ *   referências no `.mdx` migrado são reescritas automaticamente.
+ */
+export function moveDeckToFolder(
+  snapshot: WorkspaceSnapshot,
+  input: MoveDeckToFolderInput,
+): MoveDeckToFolderResult {
+  const originalMdx = snapshot.deckSources[input.deckKey];
+  if (typeof originalMdx !== 'string') {
+    return { ok: false, reason: 'NOT_FOUND' };
+  }
+
+  const slashIndex = input.deckKey.indexOf('/');
+  const sourceFolderName = slashIndex > 0 ? input.deckKey.slice(0, slashIndex) : '';
+  const fileName = slashIndex > 0 ? input.deckKey.slice(slashIndex + 1) : input.deckKey;
+
+  let working = snapshot;
+  let targetFolder: ExplorerFolder | undefined;
+
+  if (input.destinationMode === 'new') {
+    const created = createEmptyProjectFolder(working, input.newFolderName ?? '');
+    if (!created.ok) {
+      return {
+        ok: false,
+        reason: created.reason === 'DUPLICATE' ? 'DUPLICATE_FOLDER' : 'INVALID_TARGET_FOLDER',
+      };
+    }
+    working = created.snapshot;
+    targetFolder = created.folder;
+  } else {
+    targetFolder = working.deckFolders.find((f) => f.id === input.existingFolderId);
+    if (!targetFolder) {
+      return { ok: false, reason: 'INVALID_TARGET_FOLDER' };
+    }
+  }
+
+  if (targetFolder.name === sourceFolderName) {
+    return { ok: false, reason: 'SAME_FOLDER' };
+  }
+
+  const newDeckKey = `${targetFolder.name}/${fileName}`;
+  if (newDeckKey in working.deckSources || targetFolder.files.includes(fileName)) {
+    return { ok: false, reason: 'DUPLICATE_DECK' };
+  }
+
+  const plan = inspectDeckMigrationLayouts(working, input.deckKey, targetFolder.name);
+  let nextMdx = originalMdx;
+  const clonedMappings: ClonedLayoutMapping[] = [];
+
+  if (plan.movedLayouts.length > 0 || plan.clonedLayouts.length > 0) {
+    const ensured = ensureProjectLayoutFolder(working, targetFolder.name);
+    working = ensured.snapshot;
+
+    const movedSet = new Set(plan.movedLayouts);
+    if (movedSet.size > 0) {
+      working = {
+        ...working,
+        layoutFolders: working.layoutFolders.map((folder) => {
+          if (folder.id === LAYOUT_LIBRARY_FOLDER_ID) {
+            return folder;
+          }
+          if (folder.id === ensured.folderId) {
+            return {
+              ...folder,
+              expanded: true,
+              files: Array.from(new Set([...folder.files, ...plan.movedLayouts])),
+            };
+          }
+          return {
+            ...folder,
+            files: folder.files.filter((f) => !movedSet.has(f)),
+          };
+        }),
+      };
+    }
+
+    if (plan.clonedLayouts.length > 0) {
+      const cloned = cloneLayoutsIntoProjectFolder(
+        working,
+        targetFolder.name,
+        plan.clonedLayouts,
+        sourceFolderName || undefined,
+      );
+      working = cloned.snapshot;
+      for (let i = 0; i < plan.clonedLayouts.length; i += 1) {
+        const fromName = plan.clonedLayouts[i];
+        const toName = cloned.createdLayouts[i];
+        if (fromName && toName) {
+          clonedMappings.push({ from: fromName, to: toName });
+          nextMdx = scanOrRewriteLayoutRefsInMdx(nextMdx, fromName, toName).content;
+        }
+      }
+    }
+  }
+
+  const nextDeckSources: Record<string, string> = {};
+  for (const [k, v] of Object.entries(working.deckSources)) {
+    if (k === input.deckKey) {
+      nextDeckSources[newDeckKey] = nextMdx;
+    } else {
+      nextDeckSources[k] = v;
+    }
+  }
+
+  const nextDeckFolders = working.deckFolders.map((folder) => {
+    if (folder.name === sourceFolderName) {
+      return {
+        ...folder,
+        files: folder.files.filter((f) => f !== fileName),
+      };
+    }
+    if (folder.id === targetFolder.id) {
+      return {
+        ...folder,
+        expanded: true,
+        files: [...folder.files, fileName],
+      };
+    }
+    return folder;
+  });
+
+  return {
+    ok: true,
+    oldDeckKey: input.deckKey,
+    newDeckKey,
+    targetFolderName: targetFolder.name,
+    movedLayouts: plan.movedLayouts,
+    clonedLayouts: clonedMappings,
+    snapshot: {
+      ...working,
+      deckFolders: nextDeckFolders,
+      deckSources: nextDeckSources,
+      selectedDeck: working.selectedDeck === input.deckKey ? newDeckKey : working.selectedDeck,
     },
   };
 }

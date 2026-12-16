@@ -236,6 +236,24 @@ export interface Messages {
   readonly aiCheckpointStopped: string;
   readonly aiCheckpointHighCostWarn: string;
   readonly aiDisabledHint: string;
+  readonly menuNewFolder: string;
+  readonly menuMoveDeck: string;
+  readonly createStarterDeckOption: string;
+  readonly folderCreatedToast: string;
+  readonly folderDuplicateError: string;
+  readonly folderNameRequiredError: string;
+  readonly moveDeckAction: string;
+  readonly moveDeckModalTitle: string;
+  readonly moveDeckSourceLabel: string;
+  readonly moveDeckConfirmBtn: string;
+  readonly moveDeckLayoutsSummaryTitle: string;
+  readonly moveDeckLayoutsMovedHint: string;
+  readonly moveDeckLayoutsClonedHint: string;
+  readonly moveDeckLayoutsOnlyBuiltinHint: string;
+  readonly moveDeckSameFolderError: string;
+  readonly moveDeckDuplicateDeckError: string;
+  readonly moveDeckSuccessToast: string;
+  readonly moveDeckSuccessWithLayoutsToast: string;
 }
 
 const PT_MESSAGES: Messages = {
@@ -490,6 +508,26 @@ const PT_MESSAGES: Messages = {
   aiCheckpointHighCostWarn: 'Atenção: custo projetado alto para o progresso atual',
   aiDisabledHint:
     'Assistente IA desabilitado neste modo (ou servidor local não iniciado). Para usar localmente, copie .env.example para .env, adicione OPENROUTER_API_KEY e rode npm run start:local.',
+  menuNewFolder: 'Nova pasta',
+  menuMoveDeck: 'Mover apresentação para pasta...',
+  createStarterDeckOption: 'Criar apresentação inicial nesta pasta',
+  folderCreatedToast: 'Pasta "{name}" criada!',
+  folderDuplicateError: 'Já existe uma pasta com esse nome.',
+  folderNameRequiredError: 'Informe um nome válido para a pasta.',
+  moveDeckAction: 'Mover para pasta...',
+  moveDeckModalTitle: 'Mover apresentação para pasta',
+  moveDeckSourceLabel: 'Apresentação selecionada',
+  moveDeckConfirmBtn: 'Mover apresentação',
+  moveDeckLayoutsSummaryTitle: 'Layouts levados para a pasta irmã (layouts/)',
+  moveDeckLayoutsMovedHint: 'Movidos (exclusivos desta apresentação): {list}',
+  moveDeckLayoutsClonedHint: 'Clonados e atualizados no .mdx (em uso por outros decks): {list}',
+  moveDeckLayoutsOnlyBuiltinHint:
+    'Usa apenas layouts padrão (Layouts SimpleDecks), disponíveis automaticamente em qualquer pasta.',
+  moveDeckSameFolderError: 'A apresentação já está nessa pasta.',
+  moveDeckDuplicateDeckError: 'Já existe um arquivo "{name}" na pasta de destino.',
+  moveDeckSuccessToast: 'Apresentação movida para "{folder}"!',
+  moveDeckSuccessWithLayoutsToast:
+    'Apresentação movida para "{folder}" levando {n} layout(s) para a pasta irmã!',
 };
 
 const EN_MESSAGES: Messages = {
@@ -744,6 +782,26 @@ const EN_MESSAGES: Messages = {
   aiCheckpointHighCostWarn: 'Warning: high projected cost for current progress',
   aiDisabledHint:
     'AI assistant is disabled in this mode (or local server is not running). To use locally, copy .env.example to .env, set OPENROUTER_API_KEY, and run npm run start:local.',
+  menuNewFolder: 'New folder',
+  menuMoveDeck: 'Move presentation to folder...',
+  createStarterDeckOption: 'Create starter presentation in this folder',
+  folderCreatedToast: 'Folder "{name}" created!',
+  folderDuplicateError: 'A folder with this name already exists.',
+  folderNameRequiredError: 'Enter a valid folder name.',
+  moveDeckAction: 'Move to folder...',
+  moveDeckModalTitle: 'Move presentation to folder',
+  moveDeckSourceLabel: 'Selected presentation',
+  moveDeckConfirmBtn: 'Move presentation',
+  moveDeckLayoutsSummaryTitle: 'Layouts carried to sibling folder (layouts/)',
+  moveDeckLayoutsMovedHint: 'Moved (exclusive to this deck): {list}',
+  moveDeckLayoutsClonedHint: 'Cloned & updated in .mdx (shared with other decks): {list}',
+  moveDeckLayoutsOnlyBuiltinHint:
+    'Uses only default layouts (SimpleDecks Layouts), automatically available in every folder.',
+  moveDeckSameFolderError: 'This presentation is already in that folder.',
+  moveDeckDuplicateDeckError: 'A file named "{name}" already exists in the destination folder.',
+  moveDeckSuccessToast: 'Presentation moved to "{folder}"!',
+  moveDeckSuccessWithLayoutsToast:
+    'Presentation moved to "{folder}" carrying {n} layout(s) to sibling folder!',
 };
 
 export const MESSAGES_BY_LOCALE: Readonly<Record<Locale, Messages>> = {

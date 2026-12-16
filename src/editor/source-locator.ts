@@ -28,31 +28,32 @@ interface IndexedLine {
 
 const FRONTMATTER_KV_PATTERN = /^([a-zA-Z0-9_-]+)\s*:\s*(.*)$/;
 const FRONTMATTER_INDENTED_PATTERN = /^\s+(?:-\s+.*|[a-zA-Z0-9_-]+\s*:.*)$/;
+const HTML_COMMENT_LINE_PATTERN = /^<!--[\s\S]*?-->$/;
 const FENCE_TOGGLE_PATTERN = /^(`{3,}|~{3,})/;
 const DIRECTIVE_PATTERN = /^::\s*([a-zA-Z0-9_-]+)(?:\s+(.*))?$/;
 const PROPERTY_LINE_PATTERN =
   /^([a-zA-Z0-9]+)(?:\.([a-zA-Z0-9]+))?\.([a-zA-Z0-9]+)\s*=\s*"([^"]*)"\s*$/;
 
 function indexLines(source: string): IndexedLine[] {
+  // Normaliza CRLF para LF para garantir offsets 1:1 com textarea.value no navegador
+  const normalized = source.replace(/\r\n/g, '\n');
   const result: IndexedLine[] = [];
   let offset = 0;
   let lineNumber = 1;
 
-  while (offset <= source.length) {
-    const nextNewline = source.indexOf('\n', offset);
+  while (offset <= normalized.length) {
+    const nextNewline = normalized.indexOf('\n', offset);
     if (nextNewline === -1) {
-      const raw = source.slice(offset);
-      const text = raw.endsWith('\r') ? raw.slice(0, -1) : raw;
+      const text = normalized.slice(offset);
       result.push({
         lineNumber,
         text,
         startOffset: offset,
-        endOffset: offset + raw.length,
+        endOffset: offset + text.length,
       });
       break;
     }
-    const raw = source.slice(offset, nextNewline);
-    const text = raw.endsWith('\r') ? raw.slice(0, -1) : raw;
+    const text = normalized.slice(offset, nextNewline);
     result.push({
       lineNumber,
       text,
@@ -189,18 +190,30 @@ export function locateMdxBlockRange(
   }
 
   const normalizedTarget = quadId.trim();
-  const matchedEntries: IndexedLine[] = [];
+  // Agrupa trechos contíguos do bloco alvo (evitando que reabertura posterior
+  // no mesmo slide faça a seleção de texto atravessar linhas de outro bloco).
+  const matchedSegments: IndexedLine[][] = [];
+  let activeSegment: IndexedLine[] | null = null;
   let currentTarget = 'default';
+  let hasExplicitDefaultContent = false;
   let inNotes = false;
   let fenceChar: string | null = null;
   let fenceLen = 0;
+
+  const pushToTarget = (entry: IndexedLine): void => {
+    if (!activeSegment) {
+      activeSegment = [];
+      matchedSegments.push(activeSegment);
+    }
+    activeSegment.push(entry);
+  };
 
   for (const entry of slideLines) {
     const trimmed = entry.text.trim();
 
     if (fenceChar !== null) {
       if (!inNotes && currentTarget === normalizedTarget) {
-        matchedEntries.push(entry);
+        pushToTarget(entry);
       }
       if (trimmed.length >= fenceLen && [...trimmed].every((ch) => ch === fenceChar)) {
         fenceChar = null;
@@ -215,7 +228,10 @@ export function locateMdxBlockRange(
       fenceChar = marker[0] ?? '`';
       fenceLen = marker.length;
       if (!inNotes && currentTarget === normalizedTarget) {
-        matchedEntries.push(entry);
+        if (currentTarget === 'default') {
+          hasExplicitDefaultContent = true;
+        }
+        pushToTarget(entry);
       }
       continue;
     }
@@ -224,16 +240,25 @@ export function locateMdxBlockRange(
     if (dirMatch) {
       const directive = dirMatch[1] ?? '';
       if (directive === 'layout' || directive === 'template') {
+        activeSegment = null;
         continue;
       }
       if (directive === 'notes') {
         inNotes = true;
+        activeSegment = null;
         continue;
       }
       inNotes = false;
       currentTarget = directive;
       if (currentTarget === normalizedTarget) {
-        matchedEntries.push(entry);
+        if (currentTarget === 'default') {
+          hasExplicitDefaultContent = true;
+        }
+        activeSegment = [];
+        matchedSegments.push(activeSegment);
+        activeSegment.push(entry);
+      } else {
+        activeSegment = null;
       }
       continue;
     }
@@ -242,14 +267,44 @@ export function locateMdxBlockRange(
       continue;
     }
 
+    if (HTML_COMMENT_LINE_PATTERN.test(trimmed)) {
+      // Comentário HTML isolado antes do início do bloco não inicia o bloco `default` implícito
+      if (currentTarget === normalizedTarget && activeSegment !== null) {
+        pushToTarget(entry);
+      }
+      continue;
+    }
+
     if (currentTarget === normalizedTarget) {
-      matchedEntries.push(entry);
+      if (currentTarget === 'default' && !hasExplicitDefaultContent) {
+        if (trimmed.length === 0) {
+          continue;
+        }
+        hasExplicitDefaultContent = true;
+      }
+      pushToTarget(entry);
     }
   }
 
-  const trimmedMatch = trimBlankEdgeLines(matchedEntries);
-  if (trimmedMatch.length > 0) {
-    return buildMatchFromEntries(trimmedMatch, true);
+  const trimmedSegments = matchedSegments
+    .map((seg) => trimBlankEdgeLines(seg))
+    .filter((seg) => seg.length > 0);
+
+  if (trimmedSegments.length > 0) {
+    const primary = trimmedSegments[0]!;
+    const allMatchedLines = Array.from(
+      new Set(trimmedSegments.flatMap((seg) => seg.map((e) => e.lineNumber))),
+    ).sort((a, b) => a - b);
+    const first = primary[0]!;
+    const last = primary[primary.length - 1]!;
+    return {
+      startLine: first.lineNumber,
+      endLine: last.lineNumber,
+      startOffset: first.startOffset,
+      endOffset: last.endOffset,
+      matchedLines: allMatchedLines,
+      found: true,
+    };
   }
 
   // Fallback: aponta para o início do slide clicado para contextualizar o autor
@@ -280,7 +335,8 @@ export function locateMdlQuadRange(mdlSource: string, quadId: string): SourceRan
 
   const normalizedTarget = quadId.trim();
   const matrixEntries: IndexedLine[] = [];
-  const styleEntries: IndexedLine[] = [];
+  const styleSegments: IndexedLine[][] = [];
+  let activeStyleSegment: IndexedLine[] | null = null;
   const defaultEntries: IndexedLine[] = [];
 
   for (const entry of allLines) {
@@ -290,28 +346,42 @@ export function locateMdlQuadRange(mdlSource: string, quadId: string): SourceRan
     }
     if (matrixRowContainsQuad(trimmed, normalizedTarget)) {
       matrixEntries.push(entry);
+      activeStyleSegment = null;
       continue;
     }
     const propMatch = PROPERTY_LINE_PATTERN.exec(trimmed);
     if (propMatch) {
       const target = propMatch[1] ?? '';
       if (target === normalizedTarget) {
-        styleEntries.push(entry);
-      } else if (target === 'default') {
-        defaultEntries.push(entry);
+        if (!activeStyleSegment) {
+          activeStyleSegment = [];
+          styleSegments.push(activeStyleSegment);
+        }
+        activeStyleSegment.push(entry);
+      } else {
+        activeStyleSegment = null;
+        if (target === 'default') {
+          defaultEntries.push(entry);
+        }
       }
+    } else {
+      activeStyleSegment = null;
     }
   }
 
-  // Destacamos visualmente TANTO a matriz quanto as regras de estilo da região,
-  // e focamos a seleção/rolagem prioritariamente nas regras de estilo (ou na matriz se não houver regras específicas).
+  const styleEntries = styleSegments.flat();
+
+  // Destacamos visualmente TANTO a matriz quanto TODAS as regras de estilo da região,
+  // mas focamos a seleção de texto no primeiro bloco contíguo de regras do `quadId`
+  // (sem jamais selecionar linhas de outro bloco que estejam intercaladas no .mdl).
   const allMatchedLines = Array.from(
     new Set([...matrixEntries, ...styleEntries].map((e) => e.lineNumber)),
   ).sort((a, b) => a - b);
 
-  if (styleEntries.length > 0) {
-    const first = styleEntries[0]!;
-    const last = styleEntries[styleEntries.length - 1]!;
+  if (styleSegments.length > 0) {
+    const primary = styleSegments[0]!;
+    const first = primary[0]!;
+    const last = primary[primary.length - 1]!;
     return {
       startLine: first.lineNumber,
       endLine: last.lineNumber,

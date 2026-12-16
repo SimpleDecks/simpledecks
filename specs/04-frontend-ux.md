@@ -35,7 +35,7 @@
 - Sem texto de marca, sem badge de modo, sem separadores verticais, sem botão de Editor e sem seletor de Layout do slide (movido para abaixo do palco):
 - **Bloco esquerdo (na ordem exata da esquerda para a direita):**
   1. **Menu suspenso `Arquivo` (`File`):** dividido em blocos com subtítulos discretos:
-     - **Apresentações:** `Nova apresentação` e `Abrir apresentação (.mdx / .zip)`.
+     - **Apresentações:** `Nova apresentação`, `Nova pasta`, `Mover apresentação para pasta...` e `Abrir apresentação (.mdx / .zip)`.
      - **Layouts:** `Novo layout` e `Abrir layout (.mdl)`.
      - **Pasta de trabalho (somente em modo local com servidor ativo):** `Definir pasta de trabalho...` — abre modal exibindo o caminho ativo atual, campo para definir nova pasta (aceitando `~/...`) e opção de copiar apresentações e layouts atuais para a nova pasta sem sobrescrever arquivos existentes, alternando o cofre ao vivo sem reiniciar o servidor.
   2. **Select de Paleta** (`palette:` no frontmatter, trocando as cores da apresentação inteira sem duplicar `.mdl`).
@@ -54,8 +54,9 @@ Layout flex horizontal com `height: calc(100vh - 44px)` que permite **três modo
 
 1. **Barra Lateral Esquerda (`.sd-sidebar`) — Apresentações (`.mdx`):**
    - **2 abas:**
-     1. **Apresentações (árvore):** navegador em árvore de diretórios/arquivos `.mdx` com barra compacta só de ícones (criar nova pasta/projeto e criar nova apresentação), suporte a pastas fixadas, renomeação via **`F2`** ou **botão direito**, exclusão discreta (`×`) com confirmação movendo para a **Lixeira**.
+     1. **Apresentações (árvore):** navegador em árvore de diretórios/arquivos `.mdx` com barra compacta só de ícones (criar nova pasta/projeto — vazia ou com apresentação inicial opcional — e criar nova apresentação), suporte a pastas fixadas, renomeação via **`F2`** ou **botão direito**, **migração de `.mdx` entre pastas (`Mover para pasta...`)** via botão direito ou menu `Arquivo ▾`, e exclusão discreta (`×`) com confirmação movendo para a **Lixeira**.
         - Ao criar uma **nova apresentação**, o fluxo pergunta a pasta de destino e permite **criar uma nova pasta** no ato; ao optar por nova pasta, pergunta o **esquema de layouts** desejado: usar apenas os padrões (`Layouts SimpleDecks`), criar um esquema próprio para aquela pasta, ou clonar os layouts de outra pasta como modelo.
+        - Ao **migrar (mover) um `.mdx` para outra pasta**, o usuário pode escolher uma **pasta existente** ou **criar uma nova pasta no ato**; o sistema inspeciona `default_layout` e todos os `:: layout` / `:: template` do arquivo e leva automaticamente os layouts customizados necessários para a pasta irmã de layouts do destino (`<destino>/layouts/` no disco): move diretamente os layouts exclusivos daquele `.mdx` (preservando o nome) e clona + atualiza as referências no `.mdx` migrado quando um layout customizado ainda for usado por outros decks, sem duplicar layouts padrão (`Layouts SimpleDecks`).
      2. **Editor (`.mdx`):** editor ao vivo do arquivo `.mdx` da apresentação aberta (debounce `150ms`, botão `Salvar` / `Ctrl+S`, `+ Imagem`, `Desfazer`/`Refazer`, badge e painel de diagnósticos, destaque sincronizado de linhas ao clicar no slide).
    - **Colapsar / Expandir para a esquerda:**
      - Botão dedicado no topo da barra lateral para colapsar/expandir.
@@ -68,11 +69,11 @@ Layout flex horizontal com `height: calc(100vh - 44px)` que permite **três modo
    - Linha vertical entre a barra lateral esquerda e a área central que permite arrastar horizontalmente (`240px`–`680px`), preservando a última largura escolhida; bloqueado quando a barra esquerda estiver colapsada.
 
 3. **Área Principal Central (`.sd-workspace`) — Palco Interativo do Slide + Barra Inferior de IA:**
-   - **Área do Slide (`.sd-stage-area`):** sempre exibe a apresentação ativa ao vivo em todo o espaço central disponível, acompanhada da barra leve de controles (`Anterior`, `Slide X / Y`, `Próximo`, **seletor de Layout do slide atual** filtrado para `Layouts SimpleDecks` + layouts do projeto atual, alertas acionáveis `"Adaptar"` / `"Ajustar encaixe"` quando necessário e botão **`Apresentar (F5)`**).
+   - **Área do Slide (`.sd-stage-area`):** sempre exibe a apresentação ativa ao vivo em todo o espaço central disponível, acompanhada da barra leve de controles (`Anterior`, `Slide X / Y`, `Próximo`, **seletor de Layout do slide atual** filtrado para `Layouts SimpleDecks` + layouts do projeto atual, alertas acionáveis `"Adaptar"` / `"Ajustar encaixe"` quando necessário e botão **`Apresentar (F5)`**), todos com altura uniforme (`28px`) e alinhamento vertical consistente na mesma linha.
    - **Sincronização por clique no slide (Click-to-Source):**
-     - Ao clicar em qualquer área/região (`quadId`) do slide no palco (ex.: título, subtítulo, coluna, imagem, rodapé), a região recebe destaque visual sutil no palco (`:: <id>`) e sincroniza **somente nos editores que já estiverem abertos/visíveis** (nunca abre nem troca abas automaticamente):
-       - **Editor esquerdo (`.mdx` aberto):** rola e destaca visualmente no arquivo `.mdx` as linhas do slide atual correspondentes ao bloco clicado (`:: <id>` ou bloco padrão).
-       - **Editor direito (`.mdl` aberto):** acompanha o layout do slide atual, rola e destaca visualmente no arquivo `.mdl` as linhas que definem aquela região (regras `<id>.*` e/ou linhas da matriz LSD onde `<id>` aparece).
+     - Ao clicar em qualquer área/região (`quadId`) do slide no palco (ex.: título, subtítulo, coluna, imagem, rodapé), a região recebe destaque visual sutil no palco (`:: <id>`) e sincroniza **somente nos editores que já estiverem abertos/visíveis** (nunca abre nem troca abas automaticamente), sempre operando sobre o **texto vivo** do `<textarea>` (com normalização CRLF → LF) e mantendo a largura do backdrop sincronizada à largura útil (`textarea.clientWidth` via `ResizeObserver`) para que o destaque visual nunca desalinhar em linhas longas com barra de rolagem:
+       - **Editor esquerdo (`.mdx` aberto):** rola e destaca visualmente no arquivo `.mdx` exatamente o bloco completo `:: <id>` do slide atual (da diretiva `:: <id>` até a última linha de conteúdo do bloco, ignorando notas, comentários HTML isolados e cercas de código).
+       - **Editor direito (`.mdl` aberto):** acompanha o layout do slide atual, rola e destaca visualmente no arquivo `.mdl` todas as linhas que definem aquela região (regras `<id>.*` e/ou linhas da matriz LSD onde `<id>` aparece), mantendo a seleção de texto contígua sem selecionar linhas pertencentes a outros blocos.
    - **Barra Inferior Central (`.sd-ai-bar`) — Estilo barra do Karu no Karu-Live:**
      - Fixa na parte inferior da área central (`48px`), alinhada aos rodapés laterais.
      - Contém botão de abrir/fechar conversa com badge de pendências ou indicador animado de processamento, campo de interação com a IA, **botão de enviar (seta)** e **botão de dúvidas (`?`)**.

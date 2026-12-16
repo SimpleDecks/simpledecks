@@ -103,6 +103,7 @@ import {
   createDeckInFolder,
   createDeckWithProjectOptions,
   createDefaultWorkspaceSnapshot,
+  createEmptyProjectFolder,
   createProjectFolder,
   customizeBuiltinLayoutForProject,
   emptyTrash,
@@ -114,9 +115,11 @@ import {
   getProjectFolderNameForDeck,
   getScopedLayoutsForDeck,
   importExternalFolder,
+  inspectDeckMigrationLayouts,
   isBuiltinLayout,
   LAYOUT_LIBRARY_FOLDER_ID,
   LAYOUT_LIBRARY_FOLDER_NAME,
+  moveDeckToFolder,
   moveDeckToTrash,
   moveFolderToTrash,
   moveLayoutFolderToTrash,
@@ -366,10 +369,23 @@ async function mountStudio(root: HTMLElement): Promise<void> {
     nameInput.placeholder = 'meu-projeto';
     nameField.append(nameLabel, nameInput);
 
+    const starterRow = createElement('label', 'sd-checkbox-row');
+    const starterCheck = createElement('input');
+    starterCheck.type = 'checkbox';
+    starterCheck.checked = false;
+    starterRow.append(starterCheck, document.createTextNode(m.createStarterDeckOption));
+
     const { field: layoutField, select: layoutSelect } = createLayoutPicker(
       'sd-new-project-layout', m.initialLayoutLabel, 'capa.mdl', workspace.locale,
       workspace.layoutSources, parsedLayouts, compiledDeck.meta,
     );
+    layoutField.hidden = true;
+    starterCheck.addEventListener('change', () => {
+      layoutField.hidden = !starterCheck.checked;
+    });
+
+    const errorEl = createElement('p', 'sd-form-error');
+    errorEl.hidden = true;
 
     const actions = createElement('div', 'sd-form-actions');
     const cancelBtn = createElement('button', 'sd-menu-btn sd-menu-btn--subtle', m.cancel);
@@ -379,20 +395,37 @@ async function mountStudio(root: HTMLElement): Promise<void> {
     submitBtn.type = 'submit';
     actions.append(cancelBtn, submitBtn);
 
-    form.append(nameField, layoutField, actions);
+    form.append(nameField, starterRow, layoutField, errorEl, actions);
 
     form.addEventListener('submit', (event: SubmitEvent) => {
       event.preventDefault();
-      workspace = createProjectFolder(workspace, nameInput.value, layoutSelect.value);
-      shellLayout = selectLeftTab(shellLayout, 'editor');
-      currentSlideIndex = 0;
-      selectedStageQuadId = null;
-      layoutFollowsSlide = true;
-      recompileCurrentDeck();
+      errorEl.hidden = true;
+      if (starterCheck.checked) {
+        workspace = createProjectFolder(workspace, nameInput.value, layoutSelect.value);
+        shellLayout = selectLeftTab(shellLayout, 'editor');
+        currentSlideIndex = 0;
+        selectedStageQuadId = null;
+        layoutFollowsSlide = true;
+        recompileCurrentDeck();
+        schedulePersist();
+        closeModal();
+        renderAll();
+        showToast(m.savedLocally);
+        return;
+      }
+
+      const created = createEmptyProjectFolder(workspace, nameInput.value);
+      if (!created.ok) {
+        errorEl.textContent =
+          created.reason === 'DUPLICATE' ? m.folderDuplicateError : m.folderNameRequiredError;
+        errorEl.hidden = false;
+        return;
+      }
+      workspace = created.snapshot;
       schedulePersist();
       closeModal();
       renderAll();
-      showToast(m.savedLocally);
+      showToast(m.folderCreatedToast.replace('{name}', created.folder.name));
     });
 
     const localDivider = createElement('div', 'sd-form-divider');
@@ -637,6 +670,181 @@ async function mountStudio(root: HTMLElement): Promise<void> {
 
     openCustomModal(m.newDeckModalTitle, [form]);
     titleInput.focus();
+  }
+
+  function openMoveDeckModal(deckKey: string, fileName: string): void {
+    if (!(deckKey in workspace.deckSources)) {
+      return;
+    }
+
+    // Se o usuário editou a apresentação ativa sem salvar, sincroniza antes de migrar
+    if (deckKey === workspace.selectedDeck && leftEditorDirty) {
+      workspace = {
+        ...workspace,
+        deckSources: {
+          ...workspace.deckSources,
+          [deckKey]: leftEditorSurface.textarea.value,
+        },
+      };
+      leftEditorDirty = false;
+    }
+
+    const m = getMessages(workspace.locale);
+    const sourceFolderName = getProjectFolderNameForDeck(deckKey) ?? '';
+    const otherFolders = workspace.deckFolders.filter((f) => f.name !== sourceFolderName);
+    const form = createElement('form', 'sd-form');
+
+    const sourceField = createElement('div', 'sd-field');
+    sourceField.append(
+      createElement('label', undefined, m.moveDeckSourceLabel),
+      createElement('code', 'sd-workspace-current-path', deckKey),
+    );
+
+    const NEW_FOLDER_VALUE = '__NEW__';
+    const folderField = createElement('div', 'sd-field');
+    const folderLabel = createElement('label', undefined, m.targetFolderLabel);
+    folderLabel.htmlFor = 'sd-move-deck-folder';
+    const folderSelect = createElement('select', 'sd-input');
+    folderSelect.id = 'sd-move-deck-folder';
+    for (const folder of otherFolders) {
+      const opt = createElement('option', undefined, folder.name);
+      opt.value = folder.id;
+      folderSelect.append(opt);
+    }
+    const newOpt = createElement('option', undefined, m.createNewFolderOption);
+    newOpt.value = NEW_FOLDER_VALUE;
+    folderSelect.append(newOpt);
+    folderSelect.value = otherFolders[0]?.id ?? NEW_FOLDER_VALUE;
+    folderField.append(folderLabel, folderSelect);
+
+    const newFolderField = createElement('div', 'sd-field');
+    const newFolderLabel = createElement('label', undefined, m.newFolderNameLabel);
+    newFolderLabel.htmlFor = 'sd-move-deck-new-folder';
+    const newFolderInput = createElement('input', 'sd-input');
+    newFolderInput.id = 'sd-move-deck-new-folder';
+    newFolderInput.type = 'text';
+    newFolderInput.placeholder = 'cliente-acme';
+    newFolderField.append(newFolderLabel, newFolderInput);
+
+    const summaryCard = createElement('div', 'sd-about-guide-card');
+    const summaryTitle = createElement('strong', undefined, m.moveDeckLayoutsSummaryTitle);
+    const summaryLines = createElement('div', 'sd-about-guide-hint');
+    summaryCard.append(summaryTitle, summaryLines);
+
+    const errorEl = createElement('p', 'sd-form-error');
+    errorEl.hidden = true;
+
+    const refreshDestinationState = (): void => {
+      const isNew = folderSelect.value === NEW_FOLDER_VALUE;
+      newFolderField.hidden = !isNew;
+      newFolderInput.required = isNew;
+
+      const selectedFolderName = isNew
+        ? newFolderInput.value.trim()
+        : (otherFolders.find((f) => f.id === folderSelect.value)?.name ?? '');
+
+      const plan = inspectDeckMigrationLayouts(workspace, deckKey, selectedFolderName);
+      summaryLines.replaceChildren();
+
+      if (plan.movedLayouts.length === 0 && plan.clonedLayouts.length === 0) {
+        summaryLines.append(createElement('p', undefined, m.moveDeckLayoutsOnlyBuiltinHint));
+      } else {
+        if (plan.movedLayouts.length > 0) {
+          summaryLines.append(
+            createElement(
+              'p',
+              undefined,
+              m.moveDeckLayoutsMovedHint.replace('{list}', plan.movedLayouts.join(', ')),
+            ),
+          );
+        }
+        if (plan.clonedLayouts.length > 0) {
+          summaryLines.append(
+            createElement(
+              'p',
+              undefined,
+              m.moveDeckLayoutsClonedHint.replace('{list}', plan.clonedLayouts.join(', ')),
+            ),
+          );
+        }
+      }
+    };
+
+    folderSelect.addEventListener('change', () => {
+      errorEl.hidden = true;
+      refreshDestinationState();
+    });
+    newFolderInput.addEventListener('input', () => {
+      errorEl.hidden = true;
+      refreshDestinationState();
+    });
+    refreshDestinationState();
+
+    const actions = createElement('div', 'sd-form-actions');
+    const cancelBtn = createElement('button', 'sd-menu-btn sd-menu-btn--subtle', m.cancel);
+    cancelBtn.type = 'button';
+    cancelBtn.addEventListener('click', closeModal);
+    const submitBtn = createElement('button', 'sd-menu-btn sd-menu-btn--primary', m.moveDeckConfirmBtn);
+    submitBtn.type = 'submit';
+    actions.append(cancelBtn, submitBtn);
+
+    form.append(sourceField, folderField, newFolderField, summaryCard, errorEl, actions);
+
+    form.addEventListener('submit', (event: SubmitEvent) => {
+      event.preventDefault();
+      errorEl.hidden = true;
+      const isNew = folderSelect.value === NEW_FOLDER_VALUE;
+      const result = moveDeckToFolder(workspace, {
+        deckKey,
+        destinationMode: isNew ? 'new' : 'existing',
+        ...(isNew
+          ? { newFolderName: newFolderInput.value }
+          : { existingFolderId: folderSelect.value }),
+      });
+
+      if (!result.ok) {
+        if (result.reason === 'SAME_FOLDER') {
+          errorEl.textContent = m.moveDeckSameFolderError;
+        } else if (result.reason === 'DUPLICATE_FOLDER') {
+          errorEl.textContent = m.folderDuplicateError;
+        } else if (result.reason === 'DUPLICATE_DECK') {
+          errorEl.textContent = m.moveDeckDuplicateDeckError.replace('{name}', fileName);
+        } else {
+          errorEl.textContent = m.folderNameRequiredError;
+        }
+        errorEl.hidden = false;
+        return;
+      }
+
+      workspace = result.snapshot;
+      if (workspace.selectedDeck === result.newDeckKey) {
+        leftEditorDirty = false;
+        selectedStageQuadId = null;
+        layoutFollowsSlide = true;
+        leftEditorSurface.clearHighlight();
+        rightEditorSurface.clearHighlight();
+        recompileCurrentDeck();
+      }
+      schedulePersist();
+      closeModal();
+      renderAll();
+
+      const carriedCount = result.movedLayouts.length + result.clonedLayouts.length;
+      const toastMsg =
+        carriedCount > 0
+          ? m.moveDeckSuccessWithLayoutsToast
+              .replace('{folder}', result.targetFolderName)
+              .replace('{n}', String(carriedCount))
+          : m.moveDeckSuccessToast.replace('{folder}', result.targetFolderName);
+      showToast(toastMsg);
+    });
+
+    openCustomModal(m.moveDeckModalTitle, [form]);
+    if (folderSelect.value === NEW_FOLDER_VALUE) {
+      newFolderInput.focus();
+    } else {
+      folderSelect.focus();
+    }
   }
 
   function openImportLayoutsFromProjectModal(): void {
@@ -1005,6 +1213,18 @@ async function mountStudio(root: HTMLElement): Promise<void> {
   const menuNewDeckLabel = createElement('span');
   menuNewDeckItem.append(createIcon('file-plus', 14), menuNewDeckLabel);
 
+  const menuNewFolderItem = createElement('button', 'sd-dropdown-item');
+  menuNewFolderItem.type = 'button';
+  menuNewFolderItem.setAttribute('role', 'menuitem');
+  const menuNewFolderLabel = createElement('span');
+  menuNewFolderItem.append(createIcon('folder-plus', 14), menuNewFolderLabel);
+
+  const menuMoveDeckItem = createElement('button', 'sd-dropdown-item');
+  menuMoveDeckItem.type = 'button';
+  menuMoveDeckItem.setAttribute('role', 'menuitem');
+  const menuMoveDeckLabel = createElement('span');
+  menuMoveDeckItem.append(createIcon('folder-open', 14), menuMoveDeckLabel);
+
   const menuOpenDeckItem = createElement('button', 'sd-dropdown-item');
   menuOpenDeckItem.type = 'button';
   menuOpenDeckItem.setAttribute('role', 'menuitem');
@@ -1049,6 +1269,8 @@ async function mountStudio(root: HTMLElement): Promise<void> {
   fileMenuPanel.append(
     menuDecksHeading,
     menuNewDeckItem,
+    menuNewFolderItem,
+    menuMoveDeckItem,
     menuOpenDeckItem,
     createElement('div', 'sd-dropdown-divider'),
     menuLayoutsHeading,
@@ -1511,6 +1733,8 @@ async function mountStudio(root: HTMLElement): Promise<void> {
     btnFileMenuLabel.textContent = m.menuFileLabel;
     menuDecksHeading.textContent = m.menuGroupDecks;
     menuNewDeckLabel.textContent = m.menuNewDeck;
+    menuNewFolderLabel.textContent = m.menuNewFolder;
+    menuMoveDeckLabel.textContent = m.menuMoveDeck;
     menuOpenDeckLabel.textContent = m.menuOpenDeckFile;
     menuLayoutsHeading.textContent = m.menuGroupLayouts;
     menuNewLayoutLabel.textContent = m.menuNewLayout;
@@ -2491,6 +2715,10 @@ async function mountStudio(root: HTMLElement): Promise<void> {
               onSelect: () => openRenameDeckModal(key, fileName),
             },
             {
+              label: m.moveDeckAction,
+              onSelect: () => openMoveDeckModal(key, fileName),
+            },
+            {
               label: m.confirmMoveToTrash,
               danger: true,
               onSelect: () => confirmMoveDeckToTrash(key, fileName),
@@ -2966,7 +3194,10 @@ async function mountStudio(root: HTMLElement): Promise<void> {
 
     // Opção A: só destaca nos editores que já estiverem abertos/visíveis (nunca abre abas sozinho)
     if (isLeftEditorVisible(shellLayout)) {
-      const mdxSource = workspace.deckSources[workspace.selectedDeck] ?? '';
+      const mdxSource =
+        leftEditorSurface.textarea.value.length > 0
+          ? leftEditorSurface.textarea.value
+          : (workspace.deckSources[workspace.selectedDeck] ?? '');
       const match = locateMdxBlockRange(mdxSource, currentSlideIndex, quadId);
       const lineSpan =
         match.endLine > match.startLine
@@ -2989,7 +3220,10 @@ async function mountStudio(root: HTMLElement): Promise<void> {
         renderRightEditorPane();
         renderLayoutsExplorer();
       }
-      const mdlSource = workspace.layoutSources[workspace.selectedLayout] ?? '';
+      const mdlSource =
+        rightEditorSurface.textarea.value.length > 0
+          ? rightEditorSurface.textarea.value
+          : (workspace.layoutSources[workspace.selectedLayout] ?? '');
       const match = locateMdlQuadRange(mdlSource, quadId);
       const lineSpan =
         match.endLine > match.startLine
@@ -3399,6 +3633,21 @@ async function mountStudio(root: HTMLElement): Promise<void> {
   menuNewDeckItem.addEventListener('click', () => {
     closeFileMenu();
     openNewDeckModal();
+  });
+
+  menuNewFolderItem.addEventListener('click', () => {
+    closeFileMenu();
+    openNewProjectModal();
+  });
+
+  menuMoveDeckItem.addEventListener('click', () => {
+    closeFileMenu();
+    const activeKey = workspace.selectedDeck;
+    if (activeKey && activeKey in workspace.deckSources) {
+      const slashIdx = activeKey.indexOf('/');
+      const activeFile = slashIdx > 0 ? activeKey.slice(slashIdx + 1) : activeKey;
+      openMoveDeckModal(activeKey, activeFile);
+    }
   });
 
   menuOpenDeckItem.addEventListener('click', () => {

@@ -352,9 +352,13 @@
 }
 
 .sd-stage-status-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  box-sizing: border-box;
   font-family: var(--font-mono);
   font-size: 11px;
-  padding: 2px 8px;
+  padding: 0 8px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--surface);

@@ -10,19 +10,24 @@ import {
   createDeckInFolder,
   createDeckWithProjectOptions,
   createDefaultWorkspaceSnapshot,
+  createEmptyProjectFolder,
   createLayoutFolder,
   createProjectFolder,
   customizeBuiltinLayoutForProject,
   deleteCustomLayout,
   deleteDeck,
   emptyTrash,
+  ensureProjectLayoutFolder,
+  extractReferencedLayoutsFromMdx,
   findDecksReferencingLayout,
   getImportableLayoutFoldersForProject,
   getScopedLayoutsForDeck,
   importExternalFolder,
+  inspectDeckMigrationLayouts,
   isBuiltinLayout,
   LAYOUT_LIBRARY_FOLDER_ID,
   LAYOUT_LIBRARY_FOLDER_NAME,
+  moveDeckToFolder,
   moveDeckToTrash,
   moveFolderToTrash,
   moveLayoutFolderToTrash,
@@ -550,5 +555,179 @@ describe('Atualização da biblioteca editorial', () => {
     const scopedB = getScopedLayoutsForDeck(customized.snapshot, 'projeto-b/deck-b.mdx');
     expect(scopedB.projectLayouts).toContain('projeto-b-capa.mdl');
     expect(scopedB.defaultLayouts).toContain('capa.mdl');
+  });
+
+  it('cria pasta vazia e migra .mdx para pasta existente ou nova levando layouts exclusivos (movendo) e compartilhados (clonando)', () => {
+    let ws = createDefaultWorkspaceSnapshot();
+
+    // 1. Cria pasta vazia e valida erros de nome vazio/duplicado
+    const emptyErr = createEmptyProjectFolder(ws, '   ');
+    expect(emptyErr.ok).toBe(false);
+    if (!emptyErr.ok) {
+      expect(emptyErr.reason).toBe('EMPTY_NAME');
+    }
+
+    const emptyDestino = createEmptyProjectFolder(ws, 'Destino Existente');
+    expect(emptyDestino.ok).toBe(true);
+    if (!emptyDestino.ok) {
+      throw new Error('Esperava sucesso ao criar pasta vazia');
+    }
+    expect(emptyDestino.folder.name).toBe('destino-existente');
+    expect(emptyDestino.folder.files).toEqual([]);
+    ws = emptyDestino.snapshot;
+
+    const dupFolder = createEmptyProjectFolder(ws, 'Destino Existente');
+    expect(dupFolder.ok).toBe(false);
+    if (!dupFolder.ok) {
+      expect(dupFolder.reason).toBe('DUPLICATE');
+    }
+
+    // 2. Cria pasta origem com dois layouts customizados (um exclusivo e um compartilhado entre 2 decks)
+    const origem = createEmptyProjectFolder(ws, 'origem');
+    if (!origem.ok) {
+      throw new Error('Falha ao criar pasta origem');
+    }
+    ws = origem.snapshot;
+
+    const origemLayouts = ensureProjectLayoutFolder(ws, 'origem');
+    ws = origemLayouts.snapshot;
+
+    ws = createCustomLayout(ws, 'origem-exclusivo.mdl', '[ t ]\n[ a ]\n', origemLayouts.folderId);
+    ws = createCustomLayout(
+      ws,
+      'origem-compartilhado.mdl',
+      '[ t | t ]\n[ a | b ]\n',
+      origemLayouts.folderId,
+    );
+
+    const mdxMigrado = [
+      '---',
+      'title: Deck Migrado',
+      'default_layout: "origem-compartilhado.mdl"',
+      '---',
+      '',
+      ':: layout capa.mdl',
+      ':: t',
+      '# Capa Builtin',
+      '',
+      '---',
+      '',
+      ':: layout origem-exclusivo.mdl',
+      ':: t',
+      '# Slide Exclusivo',
+      '',
+      '```md',
+      ':: layout falso-dentro-de-cerca.mdl',
+      '```',
+    ].join('\n');
+
+    const mdxIrmao = [
+      '---',
+      'title: Deck Irmão',
+      'default_layout: origem-compartilhado.mdl',
+      '---',
+      '',
+      ':: t',
+      '# Usa o compartilhado',
+    ].join('\n');
+
+    ws = {
+      ...ws,
+      deckFolders: ws.deckFolders.map((f) =>
+        f.name === 'origem' ? { ...f, files: ['migrado.mdx', 'irmao.mdx'] } : f,
+      ),
+      deckSources: {
+        ...ws.deckSources,
+        'origem/migrado.mdx': mdxMigrado,
+        'origem/irmao.mdx': mdxIrmao,
+      },
+      selectedDeck: 'origem/migrado.mdx',
+    };
+
+    expect(extractReferencedLayoutsFromMdx(mdxMigrado)).toEqual([
+      'origem-compartilhado.mdl',
+      'capa.mdl',
+      'origem-exclusivo.mdl',
+    ]);
+
+    const plan = inspectDeckMigrationLayouts(ws, 'origem/migrado.mdx', 'destino-existente');
+    expect(plan.movedLayouts).toEqual(['origem-exclusivo.mdl']);
+    expect(plan.clonedLayouts).toEqual(['origem-compartilhado.mdl']);
+    expect(plan.builtinLayouts).toEqual(['capa.mdl']);
+
+    // 3. Migra para pasta existente
+    const moved = moveDeckToFolder(ws, {
+      deckKey: 'origem/migrado.mdx',
+      destinationMode: 'existing',
+      existingFolderId: emptyDestino.folder.id,
+    });
+    expect(moved.ok).toBe(true);
+    if (!moved.ok) {
+      throw new Error('Esperava sucesso na migração');
+    }
+
+    expect(moved.newDeckKey).toBe('destino-existente/migrado.mdx');
+    expect(moved.snapshot.selectedDeck).toBe('destino-existente/migrado.mdx');
+    expect(moved.movedLayouts).toEqual(['origem-exclusivo.mdl']);
+    expect(moved.clonedLayouts).toEqual([
+      { from: 'origem-compartilhado.mdl', to: 'destino-existente-compartilhado.mdl' },
+    ]);
+
+    // Deck saiu de origem e entrou em destino-existente
+    expect('origem/migrado.mdx' in moved.snapshot.deckSources).toBe(false);
+    expect('destino-existente/migrado.mdx' in moved.snapshot.deckSources).toBe(true);
+
+    // Referência ao compartilhado foi reescrita no .mdx migrado, mas preservada no irmao.mdx
+    expect(moved.snapshot.deckSources['destino-existente/migrado.mdx']).toContain(
+      'default_layout: "destino-existente-compartilhado.mdl"',
+    );
+    expect(moved.snapshot.deckSources['destino-existente/migrado.mdx']).toContain(
+      ':: layout origem-exclusivo.mdl',
+    );
+    expect(moved.snapshot.deckSources['origem/irmao.mdx']).toContain(
+      'default_layout: origem-compartilhado.mdl',
+    );
+
+    // Layout exclusivo foi movido para pasta irmã do destino; compartilhado ficou na origem + clone no destino
+    const scopedOrigem = getScopedLayoutsForDeck(moved.snapshot, 'origem/irmao.mdx');
+    expect(scopedOrigem.projectLayouts).toEqual(['origem-compartilhado.mdl']);
+
+    const scopedDestino = getScopedLayoutsForDeck(
+      moved.snapshot,
+      'destino-existente/migrado.mdx',
+    );
+    expect(scopedDestino.projectLayouts).toEqual([
+      'origem-exclusivo.mdl',
+      'destino-existente-compartilhado.mdl',
+    ]);
+
+    // 4. Migra agora criando uma nova pasta no ato e valida bloqueio de mesma pasta
+    const sameErr = moveDeckToFolder(moved.snapshot, {
+      deckKey: 'destino-existente/migrado.mdx',
+      destinationMode: 'existing',
+      existingFolderId: emptyDestino.folder.id,
+    });
+    expect(sameErr.ok).toBe(false);
+    if (!sameErr.ok) {
+      expect(sameErr.reason).toBe('SAME_FOLDER');
+    }
+
+    const movedToNew = moveDeckToFolder(moved.snapshot, {
+      deckKey: 'destino-existente/migrado.mdx',
+      destinationMode: 'new',
+      newFolderName: 'Projeto Final',
+    });
+    expect(movedToNew.ok).toBe(true);
+    if (!movedToNew.ok) {
+      throw new Error('Esperava sucesso ao migrar para nova pasta');
+    }
+    expect(movedToNew.targetFolderName).toBe('projeto-final');
+    expect(movedToNew.newDeckKey).toBe('projeto-final/migrado.mdx');
+    // Agora ambos os layouts são exclusivos desse deck -> ambos movidos para projeto-final
+    expect(movedToNew.movedLayouts).toEqual([
+      'destino-existente-compartilhado.mdl',
+      'origem-exclusivo.mdl',
+    ]);
+    expect(movedToNew.clonedLayouts).toEqual([]);
   });
 });

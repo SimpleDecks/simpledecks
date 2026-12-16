@@ -3,7 +3,11 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { BUILTIN_LAYOUT_SOURCES } from '../../../src/domain/index.js';
-import type { WorkspaceSnapshot } from '../../../src/storage/workspace-ops.js';
+import {
+  createEmptyProjectFolder,
+  moveDeckToFolder,
+  type WorkspaceSnapshot,
+} from '../../../src/storage/workspace-ops.js';
 import {
   LAYOUT_LIBRARY_FOLDER_ID,
   LocalWorkspaceManager,
@@ -279,5 +283,65 @@ describe('LocalWorkspaceStore (Modelo 3: Pasta Real + SQLite)', () => {
     expect(() => validateWorkspaceDirectoryPath(homedir())).toThrow(WorkspaceValidationError);
     expect(() => validateWorkspaceDirectoryPath('~')).toThrow(WorkspaceValidationError);
     expect(() => validateWorkspaceDirectoryPath('~/.ssh')).toThrow(WorkspaceValidationError);
+  });
+
+  it('persiste no disco a criação de pasta vazia e a migração de .mdx levando layouts customizados para a pasta irmã layouts/', () => {
+    const env = createTempEnv();
+    const store = new LocalWorkspaceStore(env);
+    try {
+      const baseSnap = makeSampleSnapshot();
+      let snap: WorkspaceSnapshot = {
+        ...baseSnap,
+        deckSources: {
+          ...baseSnap.deckSources,
+          'projeto-alpha/visao.mdx':
+            '---\ntitle: Visão Alpha\ndefault_layout: grade-alpha.mdl\n---\n\n:: t\n# Olá Disco\n',
+        },
+      };
+      const created = createEmptyProjectFolder(snap, 'cliente-novo');
+      expect(created.ok).toBe(true);
+      if (!created.ok) {
+        throw new Error('Falha ao criar pasta vazia');
+      }
+      snap = created.snapshot;
+      store.save(snap);
+
+      // Pasta vazia sobrevive a reload
+      const loadedWithEmpty = store.load();
+      expect(loadedWithEmpty.snapshot?.deckFolders.some((f) => f.name === 'cliente-novo')).toBe(
+        true,
+      );
+
+      // Migra projeto-alpha/visao.mdx (que usa grade-alpha.mdl exclusivo) para cliente-novo
+      const moved = moveDeckToFolder(loadedWithEmpty.snapshot!, {
+        deckKey: 'projeto-alpha/visao.mdx',
+        destinationMode: 'existing',
+        existingFolderId: created.folder.id,
+      });
+      expect(moved.ok).toBe(true);
+      if (!moved.ok) {
+        throw new Error('Falha ao migrar deck');
+      }
+
+      store.save(moved.snapshot);
+
+      // Verifica arquivos reais no disco: novo local existe, antigo foi removido
+      expect(existsSync(join(env.workspaceDir, 'cliente-novo', 'visao.mdx'))).toBe(true);
+      expect(
+        existsSync(join(env.workspaceDir, 'cliente-novo', 'layouts', 'grade-alpha.mdl')),
+      ).toBe(true);
+      expect(existsSync(join(env.workspaceDir, 'projeto-alpha', 'visao.mdx'))).toBe(false);
+      expect(
+        existsSync(join(env.workspaceDir, 'projeto-alpha', 'layouts', 'grade-alpha.mdl')),
+      ).toBe(false);
+
+      // Recarrega do zero e confirma integridade
+      const reloaded = store.load();
+      expect(reloaded.snapshot?.selectedDeck).toBe('cliente-novo/visao.mdx');
+      expect(reloaded.snapshot?.deckSources['cliente-novo/visao.mdx']).toContain('# Olá Disco');
+      expect(reloaded.snapshot?.layoutSources['grade-alpha.mdl']).toContain('[ t | t ]');
+    } finally {
+      store.close();
+    }
   });
 });
