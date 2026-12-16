@@ -27,8 +27,8 @@
 
 Apresentações tradicionais prendem conteúdo e design em arquivos binários difíceis de versionar e quase impossíveis de co-criar com precisão junto a LLMs. O **SimpleDecks** separa completamente:
 
-- **Conteúdo em texto puro (`.mdx`):** Markdown limpo com frontmatter YAML (`default_layout`, `palette`, `aspect_ratio`, `theme`), blocos nomeados (`:: t`, `:: a`, `:: b`), notas do apresentador (`:: notes`) e diagramas `mermaid`.
-- **Layout visual em grade ASCII (`.mdl` — Linguagem LSD):** matriz legível por humanos e LLMs (`[ t | t | t | t ]` / `[ a | a | b | b ]`) que traduz **1:1** para CSS Grid no palco e para caixas posicionadas matematicamente no PowerPoint (`.pptx`).
+- **Conteúdo em texto puro ([`.mdx` — Guia Rápido](docs/GUIA_MDX.md)):** Markdown limpo com frontmatter YAML (`default_layout`, `palette`, `aspect_ratio`, `theme`), blocos nomeados (`:: t`, `:: a`, `:: b`), notas do apresentador (`:: notes`) e diagramas `mermaid`.
+- **Layout visual em grade ASCII ([`.mdl` LSD — Guia Rápido](docs/GUIA_MDL.md)):** matriz legível por humanos e LLMs (`[ t | t | t | t ]` / `[ a | a | b | b ]`) que traduz **1:1** para CSS Grid no palco e para caixas posicionadas matematicamente no PowerPoint (`.pptx`).
 - **Zero vendor lock-in:** tudo é arquivo texto + pacote portável `.simpledeck.zip` (incluindo layouts e imagens `assets/*`).
 
 ---
@@ -110,6 +110,10 @@ b.bgcolor="#302e2b"
 </tr>
 </table>
 
+> **Guias rápidos de referência:**
+> - [**Guia Rápido de Markdown (`.mdx`)**](docs/GUIA_MDX.md) — frontmatter, separação de slides, blocos `::`, tabelas, Mermaid e `:: notes`.
+> - [**Guia Rápido de Layouts LSD (`.mdl`)**](docs/GUIA_MDL.md) — regras da grade ASCII, propriedades de estilo, tokens Markdown e os 13 layouts oficiais.
+
 ---
 
 ## Início Rápido / Quick Start
@@ -189,6 +193,8 @@ simpledecks/
 
 ## Documentação e Comunidade
 
+- [**Guia Rápido de Markdown (`.mdx`)**](docs/GUIA_MDX.md) — referência direta para escrever apresentações
+- [**Guia Rápido de Layouts LSD (`.mdl`)**](docs/GUIA_MDL.md) — referência direta para ler e criar grades visuais
 - [**Guia Completo de Funcionalidades (com capturas de tela)**](docs/GUIA_FUNCIONALIDADES.md)
 - [Guia de Setup Local](docs/operacao/setup-local.md)
 - [Guia Público de Self-Hosting (Ubuntu + Docker)](docs/operacao/self-hosting-ubuntu.md)
