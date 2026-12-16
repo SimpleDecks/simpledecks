@@ -866,7 +866,7 @@ export function createSimpleDeckServer(deps: AppDependencies): Server {
             {
               error: 'AI_DISABLED_IN_PUBLIC_MODE',
               message:
-                'O assistente de IA está desabilitado neste modo. Execute localmente com OPENROUTER_API_KEY configurada.',
+                'O assistente de IA está desabilitado neste modo. Execute localmente com OPENROUTER_API_KEY configurada no .env e npm run start:local.',
               request_id: requestId,
             },
             requestId,

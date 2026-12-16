@@ -1,6 +1,6 @@
 {
   "name": "simpledecks",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "LLM-first Slide Studio — Markdown (.mdx) + ASCII LSD grids (.mdl) + Mermaid → live dual-editor preview, fullscreen presentation, and editable PPTX/PDF/ZIP export.",
   "homepage": "https://github.com/SimpleDecks/simpledecks#readme",

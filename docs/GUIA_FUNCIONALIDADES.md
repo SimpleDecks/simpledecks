@@ -1,6 +1,6 @@
 # Guia Completo de Funcionalidades — SimpleDecks
 
-> **Versão documentada:** `v0.1.0`  
+> **Versão documentada:** `v0.1.1`  
 > **Proposta:** estúdio de apresentações em texto puro (*LLM-first*) criado para agilizar a construção de slides com **Markdown (`.mdx`)**, grades visuais **LSD (`.mdl`)**, diagramas **Mermaid** e **agentes de IA** — sem *vendor lock-in*.
 
 ---
@@ -201,7 +201,7 @@ Os layouts usam a **Linguagem LSD v2.1** em dois níveis simples:
 
 ![Gaveta do Assistente de IA e comandos locais](assets/04-assistente-ia-gaveta.png)
 
-No modo local (`APP_MODE=local`, configurado em [Guia de Setup Local](operacao/setup-local.md)), a barra inferior abre a gaveta do **Assistente de IA** (OpenRouter + DeepSeek, sempre enviando `data_collection: "deny"` para privacidade estrita). Em instâncias públicas (`APP_MODE=vps`), a IA permanece desabilitada por padrão (`403`) para evitar abuso.
+No modo local (`APP_MODE=local`), basta copiar `.env.example` para `.env`, preencher sua `OPENROUTER_API_KEY` (veja o [Guia de Setup Local](operacao/setup-local.md)) e rodar `npm run start:local` (ou `docker compose up -d --build`) para abrir a gaveta do **Assistente de IA** na barra inferior (OpenRouter + DeepSeek por padrão, configurável via `OPENROUTER_MODEL` e sempre enviando `data_collection: "deny"`). Em instâncias públicas (`APP_MODE=vps`), a IA permanece desabilitada por padrão (`403`) para evitar abuso.
 
 ### O que o Assistente de IA faz
 - **5 perfis editoriais selecionáveis:** `Auto`, `Executivo`, `Didático`, `Técnico` e `Pitch`.

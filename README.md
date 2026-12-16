@@ -18,7 +18,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-629924.svg" alt="MIT License" /></a>
   <img src="https://img.shields.io/badge/node-%3E%3D22-302e2b.svg" alt="Node 22+" />
   <img src="https://img.shields.io/badge/TypeScript-strict-d4962a.svg" alt="TypeScript Strict" />
-  <img src="https://img.shields.io/badge/version-v0.1.0-d4962a.svg" alt="v0.1.0" />
+  <img src="https://img.shields.io/badge/version-v0.1.1-d4962a.svg" alt="v0.1.1" />
 </p>
 
 ---
@@ -33,7 +33,9 @@ Apresentações tradicionais prendem conteúdo e design em arquivos binários di
 
 ---
 
-## Destaques da v0.1.0
+## Destaques da v0.1.1
+
+- **Persistência local-first em pasta real (`.mdx` + `.mdl` + SQLite auxiliar):** seus projetos vivem como arquivos texto reais no diretório escolhido (trocável ao vivo em `Arquivo ▾ → Definir pasta de trabalho...`), prontos para Git, Syncthing ou backup simples, com banco auxiliar em `<pasta>/.simpledecks/state.sqlite`. Em servidores públicos (`APP_MODE=vps`), roda como vitrine 100% stateless sem banco externo nem login.
 
 - **Edição simultânea `.mdx` + `.mdl` com palco ao vivo no centro:**
   - **Barra lateral esquerda:** árvore de projetos/apresentações (`.mdx`) + **Editor `.mdx`** ao vivo.
@@ -112,17 +114,39 @@ b.bgcolor="#302e2b"
 
 ## Início Rápido / Quick Start
 
-**Pré-requisitos:** Node.js `>= 22.0.0` e `npm`.
+**Pré-requisitos:** Node.js `>= 22.0.0` e `npm` (no Windows, use Git Bash ou WSL — ou rode via Docker Compose abaixo).
 
 ```bash
 git clone https://github.com/SimpleDecks/simpledecks.git
 cd simpledecks
 npm ci
-cp .env.example .env   # opcional: adicione OPENROUTER_API_KEY e AI_ENABLED=true para IA local
 npm run start:local    # inicia backend (127.0.0.1:3000) + estúdio (127.0.0.1:5173)
 ```
 
-Abra `http://127.0.0.1:5173` no navegador e experimente também a pasta **`modelos-prontos`** (roteiros executivos, orçamento, produto, tecnologia e aula funcionando 100% sem IA).
+Abra `http://127.0.0.1:5173` no navegador e experimente também a pasta **`modelos-prontos`** (roteiros executivos, orçamento, produto, tecnologia e aula funcionando 100% offline, sem precisar de IA).
+
+### Ativando o Assistente de IA local (OpenRouter)
+
+O SimpleDecks funciona completamente sem IA, mas você pode habilitar o assistente conversacional na sua máquina usando a sua própria chave da **OpenRouter**:
+
+1. Crie uma chave em [openrouter.ai/keys](https://openrouter.ai/keys) (adicione créditos na sua conta ou escolha um modelo compatível).
+2. Copie o arquivo de exemplo e cole a sua chave no `.env` local (nunca versionado pelo Git):
+
+   ```bash
+   cp .env.example .env
+   ```
+
+   ```dotenv
+   OPENROUTER_API_KEY=sk-or-v1-sua-chave-aqui
+   # Opcional: qualquer modelo disponível na OpenRouter
+   OPENROUTER_MODEL=deepseek/deepseek-v4.1-flash
+   ```
+
+3. Inicie (ou reinicie) o estúdio com `npm run start:local` (ou `docker compose up -d --build`). Em modo local (`APP_MODE=local`), a IA é ativada automaticamente assim que `OPENROUTER_API_KEY` está preenchida — o terminal confirma `Status IA: {"enabled":true,...}`.
+
+> **Privacidade e controle de custo:** sua chave fica restrita ao backend local (nunca enviada ao navegador), toda chamada envia `data_collection: "deny"`, e tarefas longas pausam automaticamente a cada 10 ciclos mostrando o gasto real em USD antes de continuar. Veja mais detalhes no [Guia de Setup Local](docs/operacao/setup-local.md).
+
+### Docker Compose (opcional)
 
 Se preferir rodar via **Docker Compose** (modo pessoal com pasta real montada ou vitrine pública stateless), consulte o [Guia de Self-Hosting (Ubuntu + Docker)](docs/operacao/self-hosting-ubuntu.md):
 

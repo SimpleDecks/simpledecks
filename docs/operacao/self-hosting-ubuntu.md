@@ -10,7 +10,7 @@ Este guia mostra como colocar o **SimpleDecks** no ar em poucos minutos — sem 
 | :--- | :--- | :--- |
 | **Para quem é** | Uso pessoal em notebook, homelab ou rede privada (VPN/Tailscale) | Demonstração pública na internet (qualquer visitante testa o estúdio) |
 | **Persistência** | Pasta real no disco (`.mdx`, `<projeto>/layouts/*.mdl`, `assets/`) + SQLite auxiliar em `<pasta>/.simpledecks/state.sqlite` | **100% stateless no servidor** (zero escrita em disco; visitante salva temporariamente no `IndexedDB` do navegador e exporta `.pptx`/PDF/`.simpledeck.zip`) |
-| **Assistente IA** | Opcional (`AI_ENABLED=true` + `OPENROUTER_API_KEY`) | **Desabilitado por padrão** (`AI_ENABLED=false` → `403`, anti-abuso) |
+| **Assistente IA** | Opcional (`OPENROUTER_API_KEY` no `.env` local) | **Desabilitado por padrão** (`AI_ENABLED=false` → `403`, anti-abuso) |
 | **Rotas de escrita** | Liberadas no servidor local | Bloqueadas (`403 LOCAL_ONLY_IN_PUBLIC_MODE`) |
 | **Banco externo / OAuth** | Nenhum | Nenhum |
 
@@ -35,7 +35,7 @@ docker compose up -d --build
   ```bash
   SIMPLEDECKS_DATA_DIR=~/SimpleDecks docker compose up -d
   ```
-- **Para ativar a IA local (opcional):** configure `AI_ENABLED=true` e `OPENROUTER_API_KEY` no seu `.env` local (nunca versionado) antes de rodar `docker compose up -d`.
+- **Para ativar a IA local (opcional):** crie seu `.env` a partir de `.env.example`, preencha `OPENROUTER_API_KEY` (e opcionalmente `OPENROUTER_MODEL`) e rode `docker compose up -d`. A IA é ativada automaticamente em modo local.
 
 ### 1B. Modo Vitrine Pública Stateless (`read_only: true`, zero escrita em disco)
 
@@ -85,7 +85,7 @@ sudo chmod 0750 /var/lib/simpledeck-web
 ### 3. Baixar, compilar e ativar o release
 
 ```bash
-RELEASE_DIR=/opt/simpledeck-web/releases/v0.1.0
+RELEASE_DIR=/opt/simpledeck-web/releases/v0.1.1
 sudo git clone --depth 1 https://github.com/SimpleDecks/simpledecks.git "$RELEASE_DIR"
 cd "$RELEASE_DIR"
 sudo npm ci --no-audit --no-fund

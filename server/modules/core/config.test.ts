@@ -31,6 +31,28 @@ describe('Validação fail-fast de configuração (Spec 05 / ADR-003 / ADR-005)'
     expect(cfg.openRouterModel).toBe('deepseek/deepseek-v4.1-flash');
   });
 
+  it('ativa IA em modo local com AI_ENABLED vazio (ex.: compose.yml) apenas quando há chave, e respeita AI_ENABLED=false explícito', () => {
+    const withKey = parseServerConfig({
+      APP_MODE: 'local',
+      AI_ENABLED: '',
+      OPENROUTER_API_KEY: 'sk-or-sintetico-teste',
+    });
+    expect(withKey.aiEnabled).toBe(true);
+
+    const withoutKey = parseServerConfig({
+      APP_MODE: 'local',
+      AI_ENABLED: '',
+    });
+    expect(withoutKey.aiEnabled).toBe(false);
+
+    const explicitlyDisabled = parseServerConfig({
+      APP_MODE: 'local',
+      AI_ENABLED: 'false',
+      OPENROUTER_API_KEY: 'sk-or-sintetico-teste',
+    });
+    expect(explicitlyDisabled.aiEnabled).toBe(false);
+  });
+
   it('recusa APP_MODE inválido ou PORT fora da faixa válida', () => {
     expect(() => parseServerConfig({ APP_MODE: 'producao' })).toThrow(ConfigValidationError);
     expect(() => parseServerConfig({ PORT: '0' })).toThrow(ConfigValidationError);
