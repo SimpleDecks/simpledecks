@@ -112,4 +112,93 @@ describe('Localizador Click-to-Source para .mdx e .mdl (Spec 04)', () => {
     expect(fallback.startLine).toBe(5);
     expect(fallback.endLine).toBe(6);
   });
+
+  it('normaliza CRLF (\\r\\n) para offsets 1:1 com textarea.value tanto em .mdx quanto em .mdl', () => {
+    const crlfMdx = SAMPLE_MDX.replace(/\n/g, '\r\n');
+    const lfMdx = SAMPLE_MDX;
+    const matchCrlf = locateMdxBlockRange(crlfMdx, 1, 'c2');
+    const matchLf = locateMdxBlockRange(lfMdx, 1, 'c2');
+
+    expect(matchCrlf).toEqual(matchLf);
+    expect(lfMdx.slice(matchCrlf.startOffset, matchCrlf.endOffset)).toBe(
+      ':: c2\n- Item B\n- Item C',
+    );
+
+    const crlfMdl = SAMPLE_MDL.replace(/\n/g, '\r\n');
+    const matchMdlCrlf = locateMdlQuadRange(crlfMdl, 't');
+    const matchMdlLf = locateMdlQuadRange(SAMPLE_MDL, 't');
+    expect(matchMdlCrlf).toEqual(matchMdlLf);
+    expect(SAMPLE_MDL.slice(matchMdlCrlf.startOffset, matchMdlCrlf.endOffset)).toBe(
+      't.bgcolor="#262421"\nt.h1.fontcolor="#d4962a"\nt.h1.fontsize="56"',
+    );
+  });
+
+  it('seleciona bloco :: completo com linhas em branco internas sem capturar linhas acima nem cortar o fim', () => {
+    const mdxWithInnerBlanks = [
+      '---',
+      'title: Teste',
+      '---',
+      '',
+      '<!-- comentario antes do slide -->',
+      ':: t',
+      '# Título',
+      '',
+      ':: a',
+      'Primeiro parágrafo do bloco a.',
+      '',
+      '- Item 1',
+      '- Item 2',
+      '',
+      'Parágrafo final do bloco a.',
+      '',
+      ':: b',
+      'Bloco b',
+    ].join('\n');
+
+    const matchA = locateMdxBlockRange(mdxWithInnerBlanks, 0, 'a');
+    expect(matchA.found).toBe(true);
+    expect(matchA.startLine).toBe(9);
+    expect(matchA.endLine).toBe(15);
+    expect(mdxWithInnerBlanks.slice(matchA.startOffset, matchA.endOffset)).toBe(
+      ':: a\nPrimeiro parágrafo do bloco a.\n\n- Item 1\n- Item 2\n\nParágrafo final do bloco a.',
+    );
+
+    // Comentário HTML isolado antes de :: t não cria bloco default falso
+    const matchDefault = locateMdxBlockRange(mdxWithInnerBlanks, 0, 'default');
+    expect(matchDefault.found).toBe(false);
+  });
+
+  it('evita invadir linhas de outro bloco quando o mesmo bloco reaparece no .mdx ou no .mdl', () => {
+    const splitMdx = [
+      ':: a',
+      'Parte 1 de A',
+      '',
+      ':: b',
+      'Conteúdo de B',
+      '',
+      ':: a',
+      'Parte 2 de A',
+    ].join('\n');
+
+    const matchA = locateMdxBlockRange(splitMdx, 0, 'a');
+    expect(matchA.found).toBe(true);
+    expect(matchA.matchedLines).toEqual([1, 2, 7, 8]);
+    // Seleção foca no primeiro trecho contíguo de A sem selecionar B
+    expect(splitMdx.slice(matchA.startOffset, matchA.endOffset)).toBe(':: a\nParte 1 de A');
+
+    const interleavedMdl = [
+      '[ a | b ]',
+      'default.bgcolor="#161512"',
+      'a.bgcolor="#262421"',
+      'b.bgcolor="#302e2b"',
+      'a.h1.fontcolor="#d4962a"',
+    ].join('\n');
+
+    const matchMdlA = locateMdlQuadRange(interleavedMdl, 'a');
+    expect(matchMdlA.found).toBe(true);
+    expect(matchMdlA.matchedLines).toEqual([1, 3, 5]);
+    expect(interleavedMdl.slice(matchMdlA.startOffset, matchMdlA.endOffset)).toBe(
+      'a.bgcolor="#262421"',
+    );
+  });
 });
