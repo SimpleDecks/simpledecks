@@ -53,7 +53,7 @@
   },
   "dependencies": {
     "jszip": "^3.10.2",
-    "mermaid": "^12.4.1",
+    "mermaid": "^13.0.0",
     "pptxgenjs": "^4.0.1"
   },
   "overrides": {
