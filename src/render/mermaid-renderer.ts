@@ -28,9 +28,8 @@ async function defaultMermaidCompiler(
       securityLevel: 'strict',
       suppressErrorRendering: true,
       theme: theme === 'dark' ? 'dark' : 'default',
-      htmlLabels: false,
+      // Mermaid v13 desenha rótulos exclusivamente como SVG <text> puro (sem foreignObject HTML)
       flowchart: {
-        htmlLabels: false,
         padding: 22,
         wrappingWidth: 640,
       },
